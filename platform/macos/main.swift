@@ -27,7 +27,7 @@ private struct AXFocus {
     var element: AXUIElement?
     var role: String?
 
-    func hasInlineCompletion(_ profile: AppQuirks) -> Bool {
+    func hasInlineCompletion(_ profile: AppQuirks, erasing: Bool) -> Bool {
         var length: Int?
         if let element, let raw = attribute(element, kAXSelectedTextRangeAttribute),
            CFGetTypeID(raw) == AXValueGetTypeID() {
@@ -38,7 +38,7 @@ private struct AXFocus {
             }
         }
         return profile.hasCompletion(selectionLength: length, role: role,
-            subrole: element.flatMap { attribute($0, kAXSubroleAttribute) as? String })
+            subrole: element.flatMap { attribute($0, kAXSubroleAttribute) as? String }, erasing: erasing)
     }
 }
 
@@ -432,7 +432,7 @@ final class Agent: NSObject, NSApplicationDelegate, ObservableObject {
         }
         let injected = event.getIntegerValueField(.eventSourceUnixProcessID) > 0
         return engine.handle(input, userData: tag, injected: injected,
-                             hasCompletion: { focus.hasInlineCompletion(engine.quirks) }) {
+                             hasCompletion: { focus.hasInlineCompletion(engine.quirks, erasing: $0) }) {
             post($0, original: event, profile: engine.quirks)
         }
     }

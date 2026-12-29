@@ -32,10 +32,10 @@ private final class Editor {
 
     @discardableResult
     func send(_ event: HookEngine.Input, tag: Int64 = 0, injected: Bool = false) -> Bool {
-        engine.handle(event, userData: tag, injected: injected, hasCompletion: {
+        engine.handle(event, userData: tag, injected: injected, hasCompletion: { erasing in
             selectionChecks += 1
             return engine.quirks.hasCompletion(selectionLength: selectionReadable ? selection.utf16.count : nil,
-                                               role: role, subrole: nil)
+                                               role: role, subrole: nil, erasing: erasing)
         }) { batch in
             guard !reject else { return false }
             output += batch
@@ -350,7 +350,11 @@ struct Smoke {
             back.type("an")
             back.selection = "y"
             precondition(!back.send(.down(code: 51, flags: 0, scalar: 127)))
-            precondition(!back.send(.up(51)) && back.output.isEmpty && back.selectionChecks == 0)
+            precondition(!back.send(.up(51)) && back.output.isEmpty)
+            precondition(back.selectionChecks == (terminal ? 0 : 1))
+            back.selection = ""
+            back.type("s")
+            precondition(back.document == (terminal ? "aá" : "án"))
 
             let selected = Editor(app: app)
             selected.type("a")
@@ -391,6 +395,97 @@ struct Smoke {
         precondition(browser.hasCompletion(selectionLength: nil, role: "AXTextField", subrole: "AXURLField"))
         precondition(browser.hasCompletion(selectionLength: nil, role: "AXAddressBar", subrole: nil))
         precondition(!AppQuirks.normal.hasCompletion(selectionLength: nil, role: nil, subrole: nil))
+        precondition(!browser.hasCompletion(selectionLength: nil, role: "AXAddressBar", subrole: nil, erasing: true))
+        precondition(!AppQuirks.launcher.hasCompletion(selectionLength: nil, role: nil, subrole: nil, erasing: true))
+        precondition(AppQuirks.launcher.hasCompletion(selectionLength: 1, role: nil, subrole: nil, erasing: true))
+    }
+
+    private static func testCompletionBackspace() {
+        for (method, circumflex, tone) in [(SK_TELEX, "tieen", "s"), (SK_VNI, "tie6n", "1")] {
+            let prefs = KeyboardPreferences(method: UInt8(method))
+            for (word, suggestion, expected) in [("an", "y.com", "án"), (circumflex, "phong.vn", "tiến"),
+                                                 ("a", "mazon.com", "á")] {
+                let editor = Editor(prefs)
+                editor.type(word)
+                editor.selection = suggestion
+                editor.type("\u{8}" + tone)
+                precondition(editor.document == expected, editor.document)
+            }
+        }
+
+        // The second Backspace deletes, and typing lets the next one dismiss again.
+        let twice = Editor()
+        twice.type("a")
+        twice.selection = "pple"
+        twice.type("\u{8}n")
+        twice.selection = "y"
+        twice.type("\u{8}\u{8}s")
+        precondition(twice.document == "á" && twice.selection.isEmpty, twice.document)
+
+        let held = Editor()
+        held.type("an")
+        held.selection = "y.com"
+        held.type("\u{8}")
+        held.selection = "y.com" // Accessibility has yet to refresh.
+        precondition(!held.send(.down(code: 51, flags: 0, scalar: 127, repeatKey: true)))
+        precondition(held.selectionChecks == 1)
+        held.selection = ""
+        held.document.removeLast()
+        held.type("s")
+        precondition(held.document == "á", held.document)
+
+        let shifted = Editor()
+        shifted.type("an")
+        shifted.selection = "y.com"
+        precondition(!shifted.send(.down(code: 51, flags: KeyChord.shift, scalar: 127)))
+        shifted.selection = ""
+        shifted.type("s")
+        precondition(shifted.document == "án", shifted.document)
+
+        let idle = Editor()
+        idle.selection = "text"
+        idle.type("\u{8}")
+        precondition(idle.selectionChecks == 0)
+
+        // A selection the user made has already ended the word.
+        let selecting: [HookEngine.Input] = [.click,
+            .down(code: 123, flags: KeyChord.shift, scalar: nil),
+            .down(code: 0, flags: KeyChord.command, scalar: 97)]
+        let modified: [HookEngine.Input] = [KeyChord.command, KeyChord.option, KeyChord.control].map {
+            .down(code: 51, flags: $0, scalar: 127)
+        }
+        for event in selecting + modified {
+            let editor = Editor()
+            editor.type("a")
+            editor.selection = "mazon.com"
+            precondition(!editor.send(event))
+            precondition(!editor.send(.down(code: 51, flags: 0, scalar: 127)))
+            precondition(editor.selectionChecks == 0)
+            editor.selection = ""
+            editor.type("s")
+            precondition(editor.document == "as")
+        }
+
+        for (app, role) in [("com.apple.Spotlight", nil), ("com.google.Chrome", "AXAddressBar")] {
+            let editor = Editor(app: app)
+            editor.role = role
+            editor.selectionReadable = false
+            editor.type("an\u{8}s")
+            precondition(editor.document == "á", editor.document)
+        }
+
+        var prefs = KeyboardPreferences()
+        prefs.custom.expand = true
+        prefs.custom.expandEnglish = true
+        prefs.custom.macros = ["btw": "by the way"]
+        for vietnamese in [true, false] {
+            prefs.enabled = vietnamese
+            let editor = Editor(prefs)
+            editor.type("btw")
+            editor.selection = ".com"
+            editor.type("\u{8} ")
+            precondition(editor.document == "by the way ", editor.document)
+        }
     }
 
     private static func testFocus() {
@@ -870,6 +965,7 @@ struct Smoke {
         try testMacros()
         testTyping()
         testQuirks()
+        testCompletionBackspace()
         testFocus()
         testResets()
         testShortcuts()

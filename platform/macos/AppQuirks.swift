@@ -41,8 +41,10 @@ enum AppQuirks: Sendable {
     // A readable empty selection always wins. Only ask for a subrole when
     // a browser exposes a text field but not its selected range.
     func hasCompletion(selectionLength: Int?, role: String?,
-                       subrole: @autoclosure () -> String?) -> Bool {
+                       subrole: @autoclosure () -> String?, erasing: Bool = false) -> Bool {
         if let selectionLength { return selectionLength > 0 }
+        // Guessing is harmless before an insertion, but Backspace needs proof.
+        if erasing { return false }
         if self == .launcher { return true }
         guard self == .browser else { return false }
         switch role {

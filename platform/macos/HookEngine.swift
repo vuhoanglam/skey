@@ -45,6 +45,7 @@ final class HookEngine {
     private var history = sk_macro()
     private var gesture = ModifierGesture()
     private var consumed = Set<UInt16>()
+    private var backspaced = false
     private var options = KeyboardPreferences()
     private var mode = AppMode.automatic
     private var focusedPID: Int32?
@@ -95,6 +96,7 @@ final class HookEngine {
 
     private func reset() {
         history = sk_macro()
+        backspaced = false
         // An unrelated shortcut can leave two modifiers held as it unwinds.
         // Keep cancelling until all flags are up.
         gesture.cancel()
@@ -104,7 +106,7 @@ final class HookEngine {
     /// Return true to suppress the physical event. Never suppress flagsChanged.
     @discardableResult
     func handle(_ event: Input, userData: Int64 = 0, injected: Bool = false,
-                hasCompletion: () -> Bool = { false }, send: ([Stroke]) -> Bool) -> Bool {
+                hasCompletion: (_ erasing: Bool) -> Bool = { _ in false }, send: ([Stroke]) -> Bool) -> Bool {
         guard userData != skeyHookTag else { return false }
         let foreign = userData != 0 || injected
         switch event {
@@ -152,7 +154,13 @@ final class HookEngine {
                 reset()
                 return false
             } else if code == 51 {
-                handled = step(UInt32(SK_BACKSPACE), hasCompletion: hasCompletion, send: send)
+                // Suggestions follow typing, so a repeated Backspace cannot meet one,
+                // even while Accessibility still reports the old selection.
+                let dismisses = !backspaced && options.custom.autocomplete && quirks != .terminal &&
+                    (state.length != 0 || history.key_length != 0) && hasCompletion(true)
+                // The app spends it on the suggestion, so the word must keep every letter.
+                handled = !dismisses && step(UInt32(SK_BACKSPACE), hasCompletion: hasCompletion, send: send)
+                backspaced = true
             } else if let scalar, scalar == 9 || scalar == 13 || (32...126).contains(scalar) {
                 handled = step(scalar, hasCompletion: hasCompletion, send: send)
             } else {
@@ -178,7 +186,8 @@ final class HookEngine {
         }
     }
 
-    private func step(_ key: UInt32, hasCompletion: () -> Bool, send: ([Stroke]) -> Bool) -> Bool {
+    private func step(_ key: UInt32, hasCompletion: (Bool) -> Bool, send: ([Stroke]) -> Bool) -> Bool {
+        backspaced = false
         let vietnamese = options.enabled
         let macros = options.custom.expand && (vietnamese || options.custom.expandEnglish)
         guard vietnamese || macros else { return false }
@@ -214,7 +223,7 @@ final class HookEngine {
         }
 
         var batch = [Stroke]()
-        if erase > 0, !text.isEmpty, options.custom.autocomplete, quirks != .terminal, hasCompletion() {
+        if erase > 0, !text.isEmpty, options.custom.autocomplete, quirks != .terminal, hasCompletion(false) {
             batch += [.unicode([0x202F]), .backspace]
         }
         batch += Array(repeating: .backspace, count: erase)
