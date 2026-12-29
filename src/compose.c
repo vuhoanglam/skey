@@ -1,4 +1,5 @@
 #include "compose.h"
+#include "phonology.h"
 #include "forms.inc"
 
 /* Each row holds 6 lowercase and 6 uppercase NFC scalars. */
@@ -161,9 +162,8 @@ static int modify_shape(uint32_t *p, nucleus v, unsigned n, int telex, uint32_t 
             return toggle(&p[v.end-1], A, BREVE);
     }
     if (!telex && k != '6') return KEEP;
-    /* A letter after a closed simple nucleus starts a new syllable.
-     * Keep delayed modifiers for compound vowels. In oao and oeo the
-     * last o is an offglide, not a circumflex on the first o. */
+    /* late_hat has already seen a letter after a closed single vowel. In oao
+     * and oeo the last o is an offglide, not a circumflex on the first o. */
     if (telex && v.end < n && count == 1) return KEEP;
     if (telex && k == 'o' && count == 2 && first == O &&
         (row(p[v.start+1]) == A || row(p[v.start+1]) == E)) return KEEP;
@@ -178,6 +178,40 @@ static int modify_shape(uint32_t *p, nucleus v, unsigned n, int telex, uint32_t 
             return toggle(c, O, O_HAT);
     }
     return KEEP;
+}
+
+/* Telex khongo, mata: the hat of a closed single vowel typed last. The letter
+ * may also continue another word (element, expression), so the result has to
+ * be a Vietnamese syllable. Only the same key pressed again takes it back. */
+static int late_hat(sk_state *s, nucleus v, uint32_t k)
+{
+    uint32_t *c = s->text + v.start;
+    const unsigned plain = k == 'a' ? A : k == 'e' ? E : O;
+    const unsigned hat = k == 'a' ? A_HAT : k == 'e' ? E_HAT : O_HAT;
+    if (row(*c) == hat && (s->raw[s->raw_length - 2] | 32u) == k)
+        return toggle(c, plain, hat);
+    if (row(*c) != plain) return KEEP;
+    shape(c, hat);
+    if (form(*c) % 6 ? sk_final_allowed(s->text, s->length)
+                     : sk_prefix_possible(s->text, s->length)) return CHANGED;
+    shape(c, plain);
+    return KEEP;
+}
+
+/* The letter after a late hat can show that it was no hat: rec, rece, recen.
+ * With one key more than letters and no doubled vowel, that hat is the only
+ * edit in the word, so the raw keys are what to show. */
+static int drop_late_hat(sk_state *s, nucleus v, unsigned n)
+{
+    const unsigned i = v.start;
+    const unsigned r = row(s->text[i]);
+    if (v.end == n || v.end - i != 1 || s->raw_length != n + 2 ||
+        (r != A_HAT && r != E_HAT && r != O_HAT) ||
+        (s->raw[i] | 32u) == (s->raw[i+1] | 32u) ||
+        sk_prefix_possible(s->text, s->length)) return 0;
+    for (unsigned j = 0; j < s->raw_length; ++j) s->text[j] = s->raw[j];
+    s->length = s->raw_length;
+    return 1;
 }
 
 /* Both Telex d and VNI 9 modify only the initial, even after a coda. */
@@ -228,6 +262,9 @@ void sk_compose(sk_state *s, uint32_t key)
                 place_tone(p, v, n, tone == old ? 0 : tone, s->modern);
                 result = tone == old ? ESCAPED : CHANGED;
             }
+        } else if (telex && v.end < n && v.end - v.start == 1 &&
+                   (k == 'a' || k == 'e' || k == 'o')) {
+            result = late_hat(s, v, k);
         } else {
             result = modify_shape(p, v, n, telex, k);
             if (result == CHANGED) {
@@ -246,9 +283,17 @@ void sk_compose(sk_state *s, uint32_t key)
         /* A third o can also begin the long vowel in xoong, coóc.
          * A following c/ng and tone must still be composable. */
         if (telex && k == 'o' && (p[n-1] | 32u) == 'o') return;
+        /* After a late hat a doubled tone belongs to a word like necessary.
+         * Leave it to the spelling check, which returns the literal keys. */
+        if (telex && v.end < n && s->raw_length > 3 && (k == 's' || k == 'f' ||
+            k == 'r' || k == 'x' || k == 'j')) {
+            const uint32_t before = s->raw[s->raw_length-3] | 32u;
+            if (before == 'a' || before == 'e' || before == 'o') return;
+        }
         s->literal = SK_CANCELLED;
         return;
     }
+    if (telex && v.end && drop_late_hat(s, v, n)) return;
     const nucleus extended = find_nucleus(p, n+1);
     if (extended.end) {
         const unsigned i = extended.start;

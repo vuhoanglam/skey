@@ -21,9 +21,23 @@ static unsigned symbol(uint32_t c, int final, unsigned *tone)
     return letters[final][index/12];
 }
 
+/* Shorthand such as đc, đt or đkm. The stroke was typed on purpose, and no
+ * vowel follows that could make it a misspelt syllable. */
+static int shorthand(const uint32_t *text, uint8_t n)
+{
+    if (text[0] != 0x110 && text[0] != 0x111) return 0;
+    for (unsigned i = 1; i < n; ++i) {
+        const uint32_t c = text[i] | 32u;
+        if (c < 'a' || c > 'z' || c == 'a' || c == 'e' || c == 'i' ||
+            c == 'o' || c == 'u' || c == 'y') return 0;
+    }
+    return n > 1;
+}
+
 int sk_prefix_possible(const uint32_t *text, uint8_t n)
 {
     if (n > SK_LONGEST) return 0;
+    if (n && shorthand(text, n)) return 1;
     unsigned state = 1, tone = 0;
     for (unsigned i = 0; i < n; ++i) {
         unsigned col = symbol(text[i], 0, &tone);
@@ -37,6 +51,7 @@ int sk_prefix_possible(const uint32_t *text, uint8_t n)
 int sk_final_allowed(const uint32_t *text, uint8_t n)
 {
     if (!n || n > SK_LONGEST) return 0;
+    if (shorthand(text, n)) return 1;
     unsigned state = 1, tone = 0;
     for (unsigned i = 0; i < n; ++i) {
         unsigned col = symbol(text[i], 1, &tone);

@@ -30,12 +30,15 @@ static sk_state check_step(sk_state s)
     /* An arbitrary array index checks every raw slot and every live scalar. */
     unsigned i = nondet_u8();
     __CPROVER_assume(i < SK_CAPACITY);
+    /* A dropped late hat shows the held keys, each in its own place. */
+    if (i < s.raw_length) __CPROVER_assume(scalar(s.raw[i]));
     sk_compose(&s, key);
     assert(s.modern == prior.modern);
     assert(s.method == prior.method && s.raw_length == prior.raw_length);
     assert(s.raw[i] == prior.raw[i]);
     assert(s.literal == SK_COMPOSING || s.literal == SK_CANCELLED);
-    assert(s.length && prior.length <= s.length && s.length <= prior.length + 1);
+    /* Dropping a late hat shows one held key as well as the new one. */
+    assert(s.length && prior.length <= s.length && s.length <= prior.length + 2);
     assert(s.length <= s.raw_length);
     if (i < s.length) assert(scalar(s.text[i]));
     return s;
@@ -171,6 +174,30 @@ void check_transfer(void)
     press(&s, 'a');
     assert(s.length == 3 && s.text[0] == (qu ? 'q' : 'g'));
     assert(s.text[1] == (qu ? 'u' : 'i') && s.text[2] == forms[tone]);
+}
+
+/* khongo: every tone, both kinds of coda, all three vowels. A stop takes the
+ * hat only with a tone it can carry. A letter that cannot follow returns the
+ * keys as typed, one that can keeps the hat. One arbitrary edge at a time. */
+void check_late_hat(void)
+{
+    const uint32_t vowel[] = {'a', 'e', 'o'}, marks[] = {0, 's', 'f', 'r', 'x', 'j'};
+    const unsigned plain[] = {A, E, O}, hat[] = {A_HAT, E_HAT, O_HAT};
+    unsigned which = nondet_u8(), tone = nondet_u8();
+    _Bool stop = nondet_bool(), late = nondet_bool(), follow = nondet_bool();
+    __CPROVER_assume(which < 3 && tone < 6 && (!late || !tone));
+    uint32_t v = vowel[which], coda = stop ? 't' : 'n';
+    sk_state s = {.text = {'m', forms[(late ? hat : plain)[which] * 12u + tone], coda},
+                  .raw = {'m', v, coda, late ? v : marks[tone]},
+                  .length = 3, .raw_length = late || tone ? 4 : 3};
+    int fits = late ? !stop && follow : !stop || !tone || tone == 1 || tone == 5;
+    uint32_t key = !late ? v : fits ? 'g' : 'b';
+    press(&s, key);
+    assert(s.length == (late ? fits ? 4 : 5 : fits ? 3 : 4));
+    assert(s.text[0] == 'm' && s.text[2] == coda);
+    assert(s.text[1] == forms[(fits ? hat : plain)[which] * 12u + tone]);
+    if (late && !fits) assert(s.text[3] == v);
+    if (late || !fits) assert(s.text[s.length - 1] == key);
 }
 
 /* Check one arbitrary edge of each three-step trace, with the preceding

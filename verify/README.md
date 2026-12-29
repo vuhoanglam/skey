@@ -20,7 +20,7 @@ Ngoại trừ `compose`, các lệnh CBMC dùng giới hạn mở vòng lặp 33
 
 [session_cbmc.c](session_cbmc.c) kiểm tra lựa chọn một trong bốn hành động, giới hạn bộ đệm, trạng thái kế tiếp, xử lý phím không hợp lệ, thêm lịch sử, Backspace, Escape, chuyển sang gõ nguyên văn, khôi phục tại ranh giới từ và bỏ qua phần còn lại khi tràn. Hai quyết định âm tiết là hai giá trị Boolean tùy ý. Kiểm tra bao gồm cả trường hợp ứng viên qua được phép xét tiền tố nhưng bị từ chối khi chốt.
 
-- Hàm ghép chữ được giả định giữ nguyên kiểu gõ, lựa chọn vị trí dấu và lịch sử đã thêm phím, trả một chuỗi Unicode hợp lệ không rỗng có độ dài giữ nguyên hoặc tăng một, cùng cờ đang ghép hoặc vừa hủy.
+- Hàm ghép chữ được giả định giữ nguyên kiểu gõ, lựa chọn vị trí dấu và lịch sử đã thêm phím, trả một chuỗi Unicode hợp lệ không rỗng, không ngắn đi, dài thêm nhiều nhất hai ký tự và không dài hơn lịch sử, cùng cờ đang ghép hoặc vừa hủy.
 - Hàm tính phép sửa được giả định trả về số lượng xóa và chèn hợp lệ, hai số cùng bằng 0 khi và chỉ khi hai chuỗi bằng nhau. Địa chỉ, độ dài và đích sửa thực tế được kiểm tra. Nội dung phép sửa được chứng minh riêng cho mã C bằng CBMC và WP.
 
 Escape trong phiên trống phải trả `SK_PASS`; khi đã khóa nguyên văn hoặc đang ở `SK_PLAIN` và văn bản khớp lịch sử, phải trả `SK_COMMIT` không sửa. Trường hợp còn lại của từ đang gõ phải phục hồi và khóa bằng `SK_EDIT`.
@@ -49,5 +49,6 @@ Quy trình này cho kết quả 18 mục Qed và 24 mục Z3. Có thể gọi `.
 - `check_shape`: cặp uo không thanh, có hay không có từng dấu móc, hoa/thường, sau h/b/kh/th/ph, mở hoặc đóng bằng n, với w hoặc 7. Kiểm tra trường hợp một móc, hai móc và hủy.
 - `main` và `check_long`: mọi phím Unicode hợp lệ, hai phương thức và hai kiểu dấu, lịch sử cũ tùy ý đã thêm phím, còn chỗ trong vùng hiển thị. Với 0–1 ký tự hiển thị, xét mọi giá trị Unicode hợp lệ. Với 2–7, xét lần lượt các tiền tố của **nghiêng**. Kiểm tra bảo toàn lịch sử và cấu hình, độ dài, mã ký tự, cờ kết quả và thêm dấu sắc sau ng.
 - `check_horns`, `check_transfer`, `check_double_o`: các bước cụ thể hoàn chỉnh ươ khi thêm âm cuối hoặc i/u, chuyển cả năm thanh từ qu/gi sang a và duy trì khả năng ghép sau o thứ ba trong `xooong` và `cooocs`.
+- `check_late_hat`: chữ a, e, o gõ lại sau n hoặc t (`khongo`, `mataj`), với cả sáu thanh. Mũ chỉ được đặt khi ra âm tiết hợp lệ. Chữ kế tiếp giữ mũ nếu còn ghép được, nếu không thì trả lại các phím đã gõ. Điểm vào này dùng bảng vần thật của `src/phonology.c`.
 
-Đây không phải chứng minh `sk_compose` trên mọi chuỗi Unicode dài 2–7 hoặc mọi phiên 32 phím. Các ví dụ ghép chữ không chạy bộ lọc âm tiết. Kiểm tra giới hạn và tính hợp lệ của Unicode không xác nhận toàn bộ chính tả.
+Đây không phải chứng minh `sk_compose` trên mọi chuỗi Unicode dài 2–7 hoặc mọi phiên 32 phím. Trừ `check_late_hat`, mọi điểm vào nhận câu trả lời tùy ý từ bộ lọc âm tiết, nên kết quả không phụ thuộc vào bảng vần. Kiểm tra giới hạn và tính hợp lệ của Unicode không xác nhận toàn bộ chính tả.

@@ -29,5 +29,14 @@ int main(void)
     uint32_t stopped[4] = {'b', forms[tone], 'c', 'h'};
     assert(sk_final_allowed(stopped, 3) == (tone == 1 || tone == 5));
     assert(sk_final_allowed(stopped, 4) == (tone == 1 || tone == 5));
+    /* Shorthand: đ and consonants only. Its vowel sends it back to the DFA. */
+    uint32_t c = nondet_u32();
+    uint32_t note[2] = {nondet_u8() & 1 ? 0x111 : 0x110, c};
+    uint32_t low = c | 32u;
+    int consonant = low >= 'a' && low <= 'z' && low != 'a' && low != 'e' &&
+                    low != 'i' && low != 'o' && low != 'u' && low != 'y';
+    if (consonant) assert(sk_final_allowed(note, 2) && sk_prefix_possible(note, 2));
+    note[0] = 'd';
+    if (consonant) assert(!sk_final_allowed(note, 2));
     return 0;
 }

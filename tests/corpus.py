@@ -40,6 +40,11 @@ def cases(mode):
         ('gif', 'gi2', 'gì'), ('giowsi', 'gio71i', 'giới'),
         ('hoaf', 'hoa2', 'hòa'), ('hoafn', 'hoa2n', 'hoàn'),
         ('khuyeens', 'khuye6n1', 'khuyến'), ('tuyeetj', 'tuye65t', 'tuyệt'),
+        ('khongo', 'khong6', 'không'), ('khongof', 'khong62', 'khồng'),
+        ('matas', 'mat61', 'mất'), ('masta', 'ma1t6', 'mất'), ('benhej', 'benh65', 'bệnh'),
+        ('khongoo', 'khong66', ('khongo', 'khong6')[mode]),
+        ('ddc', 'd9c', 'đc'), ('DDC', 'D9C', 'ĐC'), ('ddkm', 'd9km', 'đkm'),
+        ('ddt\x1b', 'd9t\x1b', ('ddt', 'd9t')[mode]), ('ddco', 'd9co', ('ddco', 'd9co')[mode]),
         ('baws', 'ba81', 'bắ'), ('ddoongj', 'd9o6ng5', 'động'),
         ('dduowcj', 'd9uo7c5', 'được'), ('ruwowuj', 'ru7o7u5', 'rượu'),
         ('asf', 'a12', 'à'), ('asz', 'a10', 'a'), ('as\b', 'a1\b', ''),
@@ -51,11 +56,13 @@ def cases(mode):
     if mode == 0:
         for word in ('add odd good red dead decide divide default discord download '
                      'text what window book '
-                     'banana canada delete mono none done some code node home note make take '
+                     'banana canada delete none done some code node home note make take '
                      'name game time line file case base page date rate late gate safe save '
-                     'have give live love move come where').split():
+                     'have give live love move come where '
+                     'data photo papa moto coco logo dvd dc element expression necessary '
+                     'recent manage exceed represent').split():
             yield word, word
-        yield from [('dduowjc','được'), ('ddoongf','đồng'), ('ddongof','ddongof'),
+        yield from [('dduowjc','được'), ('ddoongf','đồng'), ('ddongof','đồng'),
                     ('dod','đo'), ('dad','đa'), ('dodd','dod'), ('dodongf\x1b','dodongf')]
         yield from [('w','ư'),('W','Ư'),('ww','w'),('WW','W'),('uww','uw'),
                     ('texxt','text'), ('wwe','we'), ('dddo','do'), ('DDDo','Do'),
@@ -66,7 +73,9 @@ def cases(mode):
                     ('moonlight engine compute','moonlight engine compute'),
                     ('swiftUI clang','swiftUI clang'), ('bafc','bafc'),
                     ('bafc!bafcs', 'bafc!bác'), ('dday','đay'),
-                    ('google.com', 'google.com'), ('momo mono', 'momo mono'),
+                    ('google.com', 'google.com'),
+                    # A late mark that completes a Vietnamese syllable wins.
+                    ('mono theme sense', 'môn thêm sến'), ('mono\x1b', 'mono'),
                     ('iaw','iaw'),('niaw','niaw'),('beaw','beaw'),
                     ('iaw\b','ia'), ('iaw\bs','ía'), ('ddd','d'),('aaa','aa'),
                     ('ass','as'),('tieesng','tiếng'), ('dduwowngf','đường'),

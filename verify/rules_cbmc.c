@@ -28,7 +28,7 @@ void sk_compose(sk_state *s, uint32_t key)
     assert(s->length < s->raw_length && s->raw_length <= SK_CAPACITY);
     assert(s->raw[s->raw_length - 1] == key);
     uint8_t n = nondet_u8();
-    __CPROVER_assume(n && n >= s->length && n <= s->length + 1);
+    __CPROVER_assume(n && n >= s->length && n <= s->length + 2 && n <= s->raw_length);
     s->length = n;
     s->literal = nondet_bool() ? SK_COMPOSING : SK_CANCELLED;
     for (unsigned i = 0; i < SK_CAPACITY; ++i) {
@@ -164,7 +164,9 @@ int main(void)
                 if (candidate.literal == SK_CANCELLED) assert(t.literal == SK_CANCELLED);
                 if (i < t.length) {
                     uint32_t c = candidate.text[i];
-                    int shortcut = w && i == n && (c == 0x1b0 || c == 0x1af);
+                    /* Only w itself, appended as one letter, is the shortcut. */
+                    int shortcut = w && i == n && candidate.length == n + 1 &&
+                                   (c == 0x1b0 || c == 0x1af);
                     assert(t.text[i] == (shortcut && simple == SK_SIMPLE1 ? k : c));
                 }
             }
