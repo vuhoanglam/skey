@@ -25,19 +25,18 @@ static unsigned symbol(uint32_t c, int final, unsigned *tone)
  * vowel follows that could make it a misspelt syllable. */
 static int shorthand(const uint32_t *text, uint8_t n)
 {
-    if (text[0] != 0x110 && text[0] != 0x111) return 0;
+    if (n < 2 || n > SK_LONGEST || (text[0] != 0x110 && text[0] != 0x111)) return 0;
     for (unsigned i = 1; i < n; ++i) {
         const uint32_t c = text[i] | 32u;
-        if (c < 'a' || c > 'z' || c == 'a' || c == 'e' || c == 'i' ||
-            c == 'o' || c == 'u' || c == 'y') return 0;
+        if (c < 'a' || c > 'z' || sk_vowel(c)) return 0;
     }
-    return n > 1;
+    return 1;
 }
 
 int sk_prefix_possible(const uint32_t *text, uint8_t n)
 {
     if (n > SK_LONGEST) return 0;
-    if (n && shorthand(text, n)) return 1;
+    if (shorthand(text, n)) return 1;
     unsigned state = 1, tone = 0;
     for (unsigned i = 0; i < n; ++i) {
         unsigned col = symbol(text[i], 0, &tone);
@@ -48,21 +47,25 @@ int sk_prefix_possible(const uint32_t *text, uint8_t n)
     return 1;
 }
 
-int sk_final_allowed(const uint32_t *text, uint8_t n)
+sk_spelling sk_spell(const uint32_t *text, uint8_t n)
 {
-    if (!n || n > SK_LONGEST) return 0;
-    if (shorthand(text, n)) return 1;
+    if (n > SK_LONGEST) return SK_IMPOSSIBLE;
     unsigned state = 1, tone = 0;
     for (unsigned i = 0; i < n; ++i) {
         unsigned col = symbol(text[i], 1, &tone);
-        if (col >= SK_COLUMNS) return 0;
+        if (col >= SK_COLUMNS) return SK_IMPOSSIBLE;
         state = final_edges[state][col];
-        if (!state) return 0;
+        if (!state) return SK_IMPOSSIBLE;
     }
-    if (!final_accept[state]) return 0;
+    if (!final_accept[state]) return SK_PARTIAL;
     unsigned last = text[n-1] | 32u;
     if (last == 'c' || last == 'p' || last == 't' ||
         (last == 'h' && n >= 2 && (text[n-2] | 32u) == 'c'))
-        return tone == 1 || tone == 5;
-    return 1;
+        return tone == 1 || tone == 5 ? SK_SYLLABLE : tone ? SK_IMPOSSIBLE : SK_TONELESS;
+    return SK_SYLLABLE;
+}
+
+int sk_final_allowed(const uint32_t *text, uint8_t n)
+{
+    return shorthand(text, n) || sk_spell(text, n) == SK_SYLLABLE;
 }

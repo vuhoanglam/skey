@@ -180,38 +180,63 @@ static int modify_shape(uint32_t *p, nucleus v, unsigned n, int telex, uint32_t 
     return KEEP;
 }
 
+/* The letter that puts a circumflex on its own vowel in Telex. */
+static int hat_key(uint32_t k) { return k == 'a' || k == 'e' || k == 'o'; }
+static unsigned plain_row(uint32_t k) { return k == 'a' ? A : k == 'e' ? E : O; }
+static unsigned hat_row(uint32_t k) { return k == 'a' ? A_HAT : k == 'e' ? E_HAT : O_HAT; }
+
+static sk_spelling spelling(const sk_state *s)
+{
+    const unsigned skip = s->length > 1 && sk_borrowed(s->text[0]) && sk_vowel(s->text[1]);
+    return sk_spell(s->text + skip, (uint8_t)(s->length - skip));
+}
+
 /* Telex khongo, mata: the hat of a closed single vowel typed last. The letter
- * may also continue another word (element, expression), so the result has to
- * be a Vietnamese syllable. Only the same key pressed again takes it back. */
+ * may also continue another word (element, recent), so the hat has to complete
+ * a Vietnamese syllable. Only the same key pressed again takes it back. */
 static int late_hat(sk_state *s, nucleus v, uint32_t k)
 {
     uint32_t *c = s->text + v.start;
-    const unsigned plain = k == 'a' ? A : k == 'e' ? E : O;
-    const unsigned hat = k == 'a' ? A_HAT : k == 'e' ? E_HAT : O_HAT;
-    if (row(*c) == hat && (s->raw[s->raw_length - 2] | 32u) == k)
-        return toggle(c, plain, hat);
-    if (row(*c) != plain) return KEEP;
-    shape(c, hat);
-    if (form(*c) % 6 ? sk_final_allowed(s->text, s->length)
-                     : sk_prefix_possible(s->text, s->length)) return CHANGED;
-    shape(c, plain);
+    if (row(*c) == hat_row(k) && (s->raw[s->raw_length - 2] | 32u) == k) {
+        shape(c, plain_row(k));
+        return ESCAPED;
+    }
+    if (row(*c) != plain_row(k)) return KEEP;
+    shape(c, hat_row(k));
+    if (spelling(s) >= SK_TONELESS) return CHANGED;
+    shape(c, plain_row(k));
     return KEEP;
 }
 
-/* The letter after a late hat can show that it was no hat: rec, rece, recen.
- * With one key more than letters and no doubled vowel, that hat is the only
- * edit in the word, so the raw keys are what to show. */
-static int drop_late_hat(sk_state *s, nucleus v, unsigned n)
+static void show_keys(sk_state *s)
+{
+    for (unsigned i = 0; i < s->raw_length; ++i) s->text[i] = s->raw[i];
+    s->length = s->raw_length;
+}
+
+/* The letter after a late hat can show that it was no hat: man, mana, manag.
+ * One key more than letters, and a bare vowel followed by its coda in the
+ * keys: that hat is the only edit in the word. */
+static int late_hat_dropped(sk_state *s, nucleus v, unsigned n)
 {
     const unsigned i = v.start;
-    const unsigned r = row(s->text[i]);
-    if (v.end == n || v.end - i != 1 || s->raw_length != n + 2 ||
-        (r != A_HAT && r != E_HAT && r != O_HAT) ||
-        (s->raw[i] | 32u) == (s->raw[i+1] | 32u) ||
-        sk_prefix_possible(s->text, s->length)) return 0;
-    for (unsigned j = 0; j < s->raw_length; ++j) s->text[j] = s->raw[j];
-    s->length = s->raw_length;
+    if (v.end == n || v.end - i != 1 || s->raw_length != n + 2) return 0;
+    const uint32_t k = s->raw[i] | 32u;
+    if (!hat_key(k) || row(s->text[i]) != hat_row(k) ||
+        (s->raw[i+1] | 32u) == k || spelling(s)) return 0;
+    show_keys(s);
     return 1;
+}
+
+/* A late hat and a tone, one of them pressed twice, is another language:
+ * monsoon, tomorrow. Cancelling one mark would leave the other behind. */
+static int foreign(const sk_state *s, nucleus v, unsigned n, uint32_t k)
+{
+    const unsigned f = form(s->text[v.start]);
+    if (v.end == n || v.end - v.start != 1) return 0;
+    if (hat_key(k)) return f % 6 != 0;
+    const uint32_t hat = s->raw[s->raw_length - 3] | 32u;
+    return tone_key(SK_TELEX, k) != NONE && hat_key(hat) && f / 12 == hat_row(hat);
 }
 
 /* Both Telex d and VNI 9 modify only the initial, even after a coda. */
@@ -248,8 +273,11 @@ void sk_compose(sk_state *s, uint32_t key)
         return;
     }
     int result = KEEP;
-    if (k == (uint32_t)(telex ? 'd' : '9')) result = stroke(p);
     const nucleus v = find_nucleus(p, n);
+    /* In shorthand such as đtd the letter is its own, unless pressed twice. */
+    if (k == (uint32_t)(telex ? 'd' : '9') &&
+        (n == 1 || v.end || (*p | 32u) == 'd' || (s->raw[s->raw_length-2] | 32u) == k))
+        result = stroke(p);
     if (result == KEEP && v.end) {
         const unsigned tone = tone_key(s->method, k);
         if (tone != NONE) {
@@ -262,8 +290,7 @@ void sk_compose(sk_state *s, uint32_t key)
                 place_tone(p, v, n, tone == old ? 0 : tone, s->modern);
                 result = tone == old ? ESCAPED : CHANGED;
             }
-        } else if (telex && v.end < n && v.end - v.start == 1 &&
-                   (k == 'a' || k == 'e' || k == 'o')) {
+        } else if (telex && v.end < n && v.end - v.start == 1 && hat_key(k)) {
             result = late_hat(s, v, k);
         } else {
             result = modify_shape(p, v, n, telex, k);
@@ -283,17 +310,11 @@ void sk_compose(sk_state *s, uint32_t key)
         /* A third o can also begin the long vowel in xoong, coóc.
          * A following c/ng and tone must still be composable. */
         if (telex && k == 'o' && (p[n-1] | 32u) == 'o') return;
-        /* After a late hat a doubled tone belongs to a word like necessary.
-         * Leave it to the spelling check, which returns the literal keys. */
-        if (telex && v.end < n && s->raw_length > 3 && (k == 's' || k == 'f' ||
-            k == 'r' || k == 'x' || k == 'j')) {
-            const uint32_t before = s->raw[s->raw_length-3] | 32u;
-            if (before == 'a' || before == 'e' || before == 'o') return;
-        }
+        if (telex && v.end && foreign(s, v, n, k)) show_keys(s);
         s->literal = SK_CANCELLED;
         return;
     }
-    if (telex && v.end && drop_late_hat(s, v, n)) return;
+    if (telex && v.end && late_hat_dropped(s, v, n)) return;
     const nucleus extended = find_nucleus(p, n+1);
     if (extended.end) {
         const unsigned i = extended.start;

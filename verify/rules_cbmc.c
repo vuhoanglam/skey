@@ -28,7 +28,7 @@ void sk_compose(sk_state *s, uint32_t key)
     assert(s->length < s->raw_length && s->raw_length <= SK_CAPACITY);
     assert(s->raw[s->raw_length - 1] == key);
     uint8_t n = nondet_u8();
-    __CPROVER_assume(n && n >= s->length && n <= s->length + 2 && n <= s->raw_length);
+    __CPROVER_assume(n && n >= s->length && n <= s->raw_length);
     s->length = n;
     s->literal = nondet_bool() ? SK_COMPOSING : SK_CANCELLED;
     for (unsigned i = 0; i < SK_CAPACITY; ++i) {

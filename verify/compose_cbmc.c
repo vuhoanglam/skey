@@ -30,15 +30,16 @@ static sk_state check_step(sk_state s)
     /* An arbitrary array index checks every raw slot and every live scalar. */
     unsigned i = nondet_u8();
     __CPROVER_assume(i < SK_CAPACITY);
-    /* A dropped late hat shows the held keys, each in its own place. */
+    /* Showing the keys copies each one to its own place. */
     if (i < s.raw_length) __CPROVER_assume(scalar(s.raw[i]));
     sk_compose(&s, key);
     assert(s.modern == prior.modern);
     assert(s.method == prior.method && s.raw_length == prior.raw_length);
     assert(s.raw[i] == prior.raw[i]);
     assert(s.literal == SK_COMPOSING || s.literal == SK_CANCELLED);
-    /* Dropping a late hat shows one held key as well as the new one. */
-    assert(s.length && prior.length <= s.length && s.length <= prior.length + 2);
+    /* One letter at most, or the keys themselves. */
+    assert(s.length && prior.length <= s.length);
+    if (s.length > prior.length + 1) assert(s.length == s.raw_length);
     assert(s.length <= s.raw_length);
     if (i < s.length) assert(scalar(s.text[i]));
     return s;
@@ -176,9 +177,9 @@ void check_transfer(void)
     assert(s.text[1] == (qu ? 'u' : 'i') && s.text[2] == forms[tone]);
 }
 
-/* khongo: every tone, both kinds of coda, all three vowels. A stop takes the
- * hat only with a tone it can carry. A letter that cannot follow returns the
- * keys as typed, one that can keeps the hat. One arbitrary edge at a time. */
+/* khongo: every tone, both kinds of coda, all three vowels, one arbitrary edge
+ * at a time. A stop takes the hat only with a tone it can carry. A letter that
+ * cannot follow returns the keys, one that can keeps the hat. */
 void check_late_hat(void)
 {
     const uint32_t vowel[] = {'a', 'e', 'o'}, marks[] = {0, 's', 'f', 'r', 'x', 'j'};
@@ -191,13 +192,37 @@ void check_late_hat(void)
                   .raw = {'m', v, coda, late ? v : marks[tone]},
                   .length = 3, .raw_length = late || tone ? 4 : 3};
     int fits = late ? !stop && follow : !stop || !tone || tone == 1 || tone == 5;
-    uint32_t key = !late ? v : fits ? 'g' : 'b';
+    /* mâng and mông, but mênh. */
+    uint32_t key = !late ? v : fits == (which == 1) ? 'h' : 'g';
     press(&s, key);
     assert(s.length == (late ? fits ? 4 : 5 : fits ? 3 : 4));
     assert(s.text[0] == 'm' && s.text[2] == coda);
     assert(s.text[1] == forms[(fits ? hat : plain)[which] * 12u + tone]);
     if (late && !fits) assert(s.text[3] == v);
     if (late || !fits) assert(s.text[s.length - 1] == key);
+}
+
+/* monsoo and monoss show the keys, tomo + o only loses its hat. */
+void check_foreign(void)
+{
+    const uint32_t vowel[] = {'a', 'e', 'o'}, marks[] = {0, 's', 'f', 'r', 'x', 'j'};
+    const unsigned hat[] = {A_HAT, E_HAT, O_HAT};
+    unsigned which = nondet_u8(), tone = nondet_u8(), i = nondet_u8();
+    _Bool last = nondet_bool();
+    __CPROVER_assume(which < 3 && tone < 6 && i < 6);
+    uint32_t v = vowel[which], mark = marks[tone];
+    sk_state s = {.text = {'m', forms[hat[which] * 12u + tone], 'n'},
+                  .raw = {'m', v, 'n', v}, .length = 3, .raw_length = 4};
+    if (tone) {
+        s.raw[3] = last ? v : mark;
+        s.raw[4] = last ? mark : v;
+        s.raw_length = 5;
+    }
+    uint32_t key = tone && last ? mark : v;
+    s.raw[s.raw_length++] = key;
+    sk_compose(&s, key);
+    assert(s.literal == SK_CANCELLED && s.length == (tone ? 6 : 4));
+    if (i < s.length) assert(s.text[i] == s.raw[i]);
 }
 
 /* Check one arbitrary edge of each three-step trace, with the preceding

@@ -23,4 +23,5 @@ check check_horns 6
 check check_transfer 4
 check check_double_o 6
 check check_late_hat 6 src/phonology.c
+check check_foreign 7
 check check_long 9

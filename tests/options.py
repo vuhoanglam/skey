@@ -18,6 +18,11 @@ cases = [
     ('--no-spell --no-restore', 'recent manage canada banana analyze element recentj',
      'recent manage canada banana analyze element recentj'),
     ('--no-spell --no-restore', 'maanb khoongb', 'mânb khôngb'),
+    # No such rime, another language, and a word rebuilt by Backspace.
+    ('--no-spell --no-restore', 'banha cacha benge banah tomorrow monsoon ddtd tienessas',
+     'banha cacha benge banah tomorrow monsoon đtd tiênsas'),
+    ('--no-spell --no-restore', 'khoong\x08sb doong\x08db mans\x08anb fongo', 'khốnb đônb mấnb fông'),
+    ('--fjwz', 'fongo fataj zongo foong\x08sg fanag wana', 'fông fật zông fống fâng wân'),
     ('--no-restore', 'ddc ddkm dvd', 'đc đkm dvd'),
     ('--strict', 'ddang dadng doongdf ddofng', 'đang đang doongdf đòng'),
     ('--simple1', 'dodongf dudowjc doongdf', 'đồng được đồng'),

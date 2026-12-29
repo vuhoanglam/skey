@@ -3,24 +3,15 @@
 
 static inline int extended_initial(const sk_state *s, uint8_t rules)
 {
-    if (!(rules & SK_FJWZ) || !s->length) return 0;
-    const uint32_t k = s->text[0] | 32u;
-    return k == 'f' || k == 'j' || k == 'w' || k == 'z';
+    return (rules & SK_FJWZ) && s->length && sk_borrowed(s->text[0]);
 }
 
 /* A borrowed initial consumes exactly one position. Check the vowel and
  * final against the existing DFA, never permit a second onset after it. */
-static inline int starts_vowel(uint32_t c)
-{
-    if (c >= 128) return c != 0x110 && c != 0x111; /* NFC output alphabet */
-    c |= 32u;
-    return c == 'a' || c == 'e' || c == 'i' || c == 'o' || c == 'u' || c == 'y';
-}
-
 static inline int possible(const sk_state *s, uint8_t rules)
 {
     if (extended_initial(s, rules))
-        return s->length == 1 || (starts_vowel(s->text[1]) &&
+        return s->length == 1 || (sk_vowel(s->text[1]) &&
                sk_prefix_possible(s->text + 1, (uint8_t)(s->length - 1)));
     return sk_prefix_possible(s->text, s->length);
 }
@@ -28,7 +19,7 @@ static inline int possible(const sk_state *s, uint8_t rules)
 static inline int allowed(const sk_state *s, uint8_t rules)
 {
     if (extended_initial(s, rules))
-        return s->length > 1 && starts_vowel(s->text[1]) &&
+        return s->length > 1 && sk_vowel(s->text[1]) &&
                sk_final_allowed(s->text + 1, (uint8_t)(s->length - 1));
     return sk_final_allowed(s->text, s->length);
 }
@@ -44,9 +35,9 @@ static inline void compose_key(sk_state *next, uint32_t key, uint8_t rules)
     /* A coda ends in c, m, n, p, t, ch, ng or nh. After it strict
      * placement accepts only literal letters, not a retroactive mark.
      * An onset (e.g. th before w) must still be able to take a vowel. */
-    if ((rules & SK_STRICT) && n && !starts_vowel(next->text[n - 1])) {
+    if ((rules & SK_STRICT) && n && !sk_vowel(next->text[n - 1])) {
         for (unsigned i = 0; i + 1 < n; ++i) {
-            if (starts_vowel(next->text[i])) {
+            if (sk_vowel(next->text[i])) {
                 next->text[next->length++] = key;
                 return;
             }

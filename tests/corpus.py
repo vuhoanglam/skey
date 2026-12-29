@@ -45,6 +45,8 @@ def cases(mode):
         ('khongoo', 'khong66', ('khongo', 'khong6')[mode]),
         ('ddc', 'd9c', 'đc'), ('DDC', 'D9C', 'ĐC'), ('ddkm', 'd9km', 'đkm'),
         ('ddt\x1b', 'd9t\x1b', ('ddt', 'd9t')[mode]), ('ddco', 'd9co', ('ddco', 'd9co')[mode]),
+        ('DDTD', 'D9TD', 'ĐTD'), ('ddbcde', 'd9bcde', ('ddbcde', 'd9bcde')[mode]),
+        ('tieness', 'tien611', ('tiêns', 'tiên1')[mode]),
         ('baws', 'ba81', 'bắ'), ('ddoongj', 'd9o6ng5', 'động'),
         ('dduowcj', 'd9uo7c5', 'được'), ('ruwowuj', 'ru7o7u5', 'rượu'),
         ('asf', 'a12', 'à'), ('asz', 'a10', 'a'), ('as\b', 'a1\b', ''),
@@ -60,7 +62,8 @@ def cases(mode):
                      'name game time line file case base page date rate late gate safe save '
                      'have give live love move come where '
                      'data photo papa moto coco logo dvd dc element expression necessary '
-                     'recent manage exceed represent').split():
+                     'recent manage exceed represent monsoon tomorrow tomfoolery pensee '
+                     'banhaa recee').split():
             yield word, word
         yield from [('dduowjc','được'), ('ddoongf','đồng'), ('ddongof','đồng'),
                     ('dod','đo'), ('dad','đa'), ('dodd','dod'), ('dodongf\x1b','dodongf')]

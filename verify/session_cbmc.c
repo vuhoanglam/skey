@@ -22,7 +22,7 @@ static int unicode(uint32_t x)
 }
 
 /* Abstract a successful composition. Preserve the method and raw history.
- * A dropped late hat shows its key too, never more than the history holds. */
+ * Showing the keys again can lengthen the word up to the whole history. */
 void sk_compose(sk_state *s, uint32_t key)
 {
     assert(!composed && s->literal == SK_COMPOSING);
@@ -30,7 +30,7 @@ void sk_compose(sk_state *s, uint32_t key)
     assert(s->length < s->raw_length && s->raw_length <= SK_CAPACITY);
     assert(s->raw[s->raw_length - 1] == key);
     uint8_t n = nondet_u8();
-    __CPROVER_assume(n != 0 && s->length <= n && n <= s->length + 2 && n <= s->raw_length);
+    __CPROVER_assume(n != 0 && s->length <= n && n <= s->raw_length);
     s->length = n;
     s->literal = nondet_bool() ? SK_CANCELLED : SK_COMPOSING;
     for (unsigned i = 0; i < SK_CAPACITY; ++i) {

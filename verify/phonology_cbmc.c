@@ -38,5 +38,9 @@ int main(void)
     if (consonant) assert(sk_final_allowed(note, 2) && sk_prefix_possible(note, 2));
     note[0] = 'd';
     if (consonant) assert(!sk_final_allowed(note, 2));
+    /* The exact spelling agrees with the boundary check on every word. */
+    sk_spelling exact = sk_spell(text, n);
+    if (exact == SK_SYLLABLE) assert(sk_final_allowed(text, n));
+    if (exact != SK_IMPOSSIBLE) assert(sk_prefix_possible(text, n));
     return 0;
 }
