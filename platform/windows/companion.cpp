@@ -14,7 +14,7 @@
 namespace {
 using namespace ui;
 using namespace sk_win;
-constexpr wchar_t version[]=L"0.6.0";
+constexpr wchar_t version[]=L"0.6.1";
 // The sidebar ends at side, pages start below strip and cards at inset.
 constexpr int width=794,height=560,side=216,strip=60;
 constexpr int inset=side+20,cardWidth=width-20-inset;
@@ -448,7 +448,7 @@ struct App {
         case Modern: return L"hoà, hoè, thuỷ";
         case SpellingSwitch: return vni?L"Gõ win11 ra win11, không thành win1":L"Gõ text ra text, không thành tẽt";
         case InitialsSwitch: return prefs.spelling?L"Vẫn gõ được zô, fá, wá":L"w đầu từ giữ nguyên: wa không thành ưa";
-        case FreeSwitch: return vni?L"Gõ dấu ở cuối từ cũng được: tie6ng1 → tiếng":L"Gõ dấu ở cuối từ cũng được: tieengs → tiếng";
+        case FreeSwitch: return vni?L"Gõ dấu ở cuối từ cũng được: tie6ng1 → tiếng":L"Gõ dấu ở cuối từ cũng được: khongo → không";
         case SuggestSwitch: return L"Không sai chữ khi thanh địa chỉ tự điền sẵn";
         case UpdateSwitch: return L"Mỗi ngày xem trang phát hành trên GitHub một lần";
         case ResumeSwitch: return L"Xóa dấu cách rồi gõ tiếp để sửa dấu từ trước";
@@ -1943,7 +1943,7 @@ bool App::checkWindow() {
     if (!validChord(Preferences::defaultToggle) || validChord('A') ||
         !validChord(MAKEWORD(0,HOTKEYF_CONTROL|HOTKEYF_SHIFT))) return false;
     if (versionStatus("v0.7.0")!=UpdateStatus::NewVersion ||
-        versionStatus("v0.6.0")!=UpdateStatus::Current ||
+        versionStatus("v0.6.1")!=UpdateStatus::Current ||
         versionStatus("v0.7.0-rc")!=UpdateStatus::Unavailable) return false;
     auto trayIcon=[&](Rule rule,WORD expected) {
         sample.apply(rule,false);

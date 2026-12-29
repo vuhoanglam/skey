@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; connect-src 'none'; base-uri 'none'">
-<title>SKey 0.6.0 · Gõ thử tiếng Việt</title>
+<title>SKey 0.6.1 · Gõ thử tiếng Việt</title>
 <style>
 :root{--ink:#182822;--sub:#586a63;--accent:#00684d;--line:#dce4df;--mint:#dff4eb;--mono:ui-monospace,SFMono-Regular,Consolas,monospace}
 *{box-sizing:border-box}

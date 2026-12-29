@@ -107,7 +107,7 @@ struct TypingPanel: View {
                         }
                         Divider()
                         setting("Đặt dấu tự do", $options.custom.freeTone,
-                                vni ? "Gõ dấu cuối từ: tie6ng1 → tiếng." : "Gõ dấu cuối từ: tieengs → tiếng.")
+                                vni ? "Gõ dấu cuối từ: tie6ng1 → tiếng." : "Gõ dấu cuối từ: khongo → không.")
                         Divider()
                         setting("Gõ tắt", $options.custom.expand, "Gõ từ viết tắt rồi nhấn cách, ví dụ vn → Việt Nam.")
                         Divider()

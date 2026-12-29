@@ -3,8 +3,8 @@
 ID_APPICON ICON "SKey.ico"
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 0,6,0,0
- PRODUCTVERSION 0,6,0,0
+ FILEVERSION 0,6,1,0
+ PRODUCTVERSION 0,6,1,0
  FILEOS 0x00040004
  FILETYPE VFT_DLL
 BEGIN
@@ -13,9 +13,9 @@ BEGIN
   BLOCK "040904B0"
   BEGIN
    VALUE "FileDescription", "SKey TSF Input Processor"
-   VALUE "FileVersion", "0.6.0"
+   VALUE "FileVersion", "0.6.1"
    VALUE "ProductName", "SKey"
-   VALUE "ProductVersion", "0.6.0"
+   VALUE "ProductVersion", "0.6.1"
    VALUE "OriginalFilename", "skey_tsf.dll"
   END
  END
