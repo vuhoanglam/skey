@@ -13,6 +13,8 @@ typedef struct {
     sk_state state;
     uint32_t screen[SK_CAPACITY];
     unsigned used;
+    sk_state restorable; /* the word before its automatic restoration */
+    int rebased; /* a deletion replaced the keystrokes with display text */
 } editor;
 
 static int equal_state(const sk_state *a, const sk_state *b)
@@ -59,7 +61,26 @@ static sk_transition replay_rules(editor *e, uint32_t key, uint8_t rules)
             CHECK(!memcmp(e->screen, before.raw, e->used * sizeof(uint32_t)));
             e->used = 0;
         }
-        if (key == SK_BACKSPACE) CHECK(e->used + 1 == before.length);
+        if (key == SK_BACKSPACE && before.literal == SK_RESTORED) {
+            /* Undo the restoring key exactly, but not before reaching it. */
+            CHECK(t.next.raw_length + 1 == before.raw_length);
+            CHECK(!memcmp(t.next.raw, before.raw, t.next.raw_length * sizeof(uint32_t)));
+            if (t.next.raw_length == e->restorable.raw_length) {
+                CHECK(equal_state(&t.next, &e->restorable));
+            } else {
+                CHECK(t.next.literal == SK_RESTORED && e->used == t.next.raw_length);
+                CHECK(!memcmp(e->screen, before.raw, e->used * sizeof(uint32_t)));
+            }
+        } else if (key == SK_BACKSPACE) {
+            CHECK(e->used + 1 == before.length);
+            CHECK(!memcmp(e->screen, before.text, e->used * sizeof(uint32_t)));
+            e->rebased = e->used != 0;
+        } else if (key != SK_ESCAPE && t.action == SK_EDIT && !before.literal) {
+            if (!before.length) e->rebased = 0;
+            if (t.next.literal == SK_RESTORED) e->restorable = before;
+            /* Only rebased history may be unable to take the key back. */
+            else if (t.next.literal == SK_PLAIN && !(rules & SK_NO_RESTORE)) CHECK(e->rebased);
+        }
     } else {
         CHECK(t.action == (before.length ? SK_COMMIT : SK_PASS));
         CHECK(!t.edit.erase_count && !t.edit.insert_count);

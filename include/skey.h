@@ -10,7 +10,8 @@ enum { SK_CAPACITY = 32, SK_TELEX = 0, SK_VNI = 1 };
 enum { SK_PASS = 0, SK_EDIT = 1, SK_COMMIT = 2, SK_EDIT_COMMIT = 3 };
 /* A cancelled modifier is held while the user is at the escape key.
  * If another letter follows, resume the literal source (e.g. message). */
-enum { SK_COMPOSING = 0, SK_EXPLICIT = 1, SK_CANCELLED = 2, SK_PLAIN = 3 };
+enum { SK_COMPOSING = 0, SK_EXPLICIT = 1, SK_CANCELLED = 2, SK_PLAIN = 3,
+       SK_RESTORED = 4 /* automatic, Backspace can still rebuild the word */ };
 enum { SK_BACKSPACE = 8, SK_ESCAPE = 27 };
 
 typedef struct {
@@ -47,8 +48,10 @@ int sk_init_options(sk_state *state, uint8_t method, uint8_t modern);
  * pass the original key exactly once. next is the new empty session.
  * SK_PASS: pass the key, no composition edit. Adopt next for ALL actions after
  * success. On stale focus or failed delivery, discard the plan and reset.
- * Backspace removes one displayed scalar. Escape restores literal keys.
- * In explicit mode or plain mode already showing raw, Escape returns
+ * Backspace removes one displayed scalar. After an automatic restoration it
+ * removes the last raw key instead and recomposes the rest, so the edit can
+ * replace several scalars. Escape restores literal keys. In explicit mode,
+ * or in plain or restored mode already showing raw, Escape returns
  * SK_COMMIT (no edit, let the host handle Escape).
  * Returns 0 on invalid arguments, leaving output untouched. */
 int sk_step(const sk_state *state, uint32_t key, sk_transition *out);

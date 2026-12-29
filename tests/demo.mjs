@@ -34,6 +34,7 @@ function render(mode, input, modern = false, mask = 0) {
 for (const [telex, vni, expected] of [
   ['tieengs', 'tie61ng', 'tiếng'], ['search ', 'search ', 'search '], ['Vieejt', 'Vie65t', 'Việt'],
   ['dduowngf', 'd9uo72ng', 'đường'], ['iaw\b', 'ia7\b', 'ia'],
+  ['truowngfq\b', 'truo7ng2q\b', 'trường'],
   ['as\u001b', 'as', 'as'], ['gisaf🚀qusa', 'gi1a2🚀qu1a', 'già🚀quá'],
 ]) {
   assert.equal(render(0, telex), expected);

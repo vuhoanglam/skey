@@ -36,11 +36,11 @@ static inline void compose_key(sk_state *next, uint32_t key, uint8_t rules)
      * placement accepts only literal letters, not a retroactive mark.
      * An onset (e.g. th before w) must still be able to take a vowel. */
     if ((rules & SK_STRICT) && n && !sk_vowel(next->text[n - 1])) {
-        for (unsigned i = 0; i + 1 < n; ++i) {
-            if (sk_vowel(next->text[i])) {
-                next->text[next->length++] = key;
-                return;
-            }
+        unsigned i = 0;
+        while (i + 1 < n && !sk_vowel(next->text[i])) ++i;
+        if (i + 1 < n) {
+            next->text[next->length++] = key;
+            return;
         }
     }
     sk_compose(next, key);

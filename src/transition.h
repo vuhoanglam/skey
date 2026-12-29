@@ -10,7 +10,7 @@
 
 static int valid(const sk_state *s)
 {
-    if (!s || s->method > SK_VNI || s->modern > 1 || s->literal > SK_PLAIN ||
+    if (!s || s->method > SK_VNI || s->modern > 1 || s->literal > SK_RESTORED ||
         s->length > s->raw_length || s->raw_length > SK_CAPACITY ||
         (!s->length && s->raw_length)) return 0;
     for (unsigned i = 0; i < s->length; ++i)
@@ -44,10 +44,50 @@ static void restore(sk_state *s, uint8_t reason)
 static int escape_restores(const sk_state *s)
 {
     if (s->literal == SK_EXPLICIT) return 0;
-    if (s->literal != SK_PLAIN || s->length != s->raw_length) return 1;
+    if ((s->literal != SK_PLAIN && s->literal != SK_RESTORED) ||
+        s->length != s->raw_length) return 1;
     for (unsigned i = 0; i < s->length; ++i)
         if (s->text[i] != s->raw[i]) return 1;
     return 0;
+}
+
+/* Shared by typing and rebuild, which must agree on every key.
+ * Returns zero when the word can no longer become a syllable. */
+static inline int extend(sk_state *s, uint32_t key, uint8_t rules)
+{
+    const unsigned n = s->length;
+    compose_key(s, key, rules);
+    /* Cancelling a lone Telex đ already leaves the requested d.
+     * A delayed stroke cancellation (dodd) still needs its final d. */
+    if (s->literal == SK_CANCELLED && s->method == SK_TELEX &&
+        n == 1 && (key | 32u) == 'd')
+        s->length = 1;
+    return (rules & SK_NO_SPELL) || s->literal || possible(s, rules);
+}
+
+/* Retype the first n raw keys. Zero if they stop composing on the way. */
+static int rebuild(sk_state *s, const sk_state *from, uint8_t n, uint8_t rules)
+{
+    *s = (sk_state){0};
+    s->method = from->method;
+    s->modern = from->modern;
+    for (unsigned i = 0; i < n; ++i) s->raw[i] = from->raw[i];
+    for (unsigned i = 0; i < n; ++i) {
+        s->raw_length = (uint8_t)(i + 1);
+        if (!extend(s, s->raw[i], rules) || s->literal) return 0;
+    }
+    return 1;
+}
+
+/* Raw rebased by trim is display text and may compose differently:
+ * xooong, Backspace, g shows xoong, but those letters retype as xông. */
+static int rebuilds(const sk_state *s, uint8_t rules)
+{
+    sk_state copy;
+    if (!rebuild(&copy, s, s->raw_length, rules) || copy.length != s->length) return 0;
+    for (unsigned i = 0; i < s->length; ++i)
+        if (copy.text[i] != s->text[i]) return 0;
+    return 1;
 }
 
 #ifdef SKEY_CUSTOM_RULES
@@ -69,9 +109,17 @@ int sk_step(const sk_state *s, uint32_t key, sk_transition *out)
     /* All failure checks precede the first write. Input and output must
      * be disjoint. Initialize only the parts not overwritten by adoption. */
     if (s->length && (key == SK_BACKSPACE || (key == SK_ESCAPE && escape_restores(s)))) {
-        out->next = *s;
-        if (key == SK_BACKSPACE) trim(&out->next);
-        else restore(&out->next, SK_EXPLICIT);
+        if (key == SK_BACKSPACE && s->literal == SK_RESTORED) {
+            const uint8_t n = (uint8_t)(s->raw_length - 1);
+            if (!rebuild(&out->next, s, n, rules)) {
+                out->next.raw_length = n;
+                restore(&out->next, SK_RESTORED);
+            }
+        } else {
+            out->next = *s;
+            if (key == SK_BACKSPACE) trim(&out->next);
+            else restore(&out->next, SK_EXPLICIT);
+        }
     } else if (typing && !overflow && (s->length || !s->literal)) {
         sk_state *next = &out->next;
         *next = *s;
@@ -80,17 +128,9 @@ int sk_step(const sk_state *s, uint32_t key, sk_transition *out)
             /* Keep the user's cancellation on screen. Only Escape replays raw. */
             next->text[next->length++] = key;
             if (s->literal == SK_CANCELLED) next->literal = SK_PLAIN;
-        } else {
-            compose_key(next, key, rules);
-            /* Cancelling a lone Telex đ already leaves the requested d.
-             * A delayed stroke cancellation (dodd) still needs its final d. */
-            if (next->literal == SK_CANCELLED && s->method == SK_TELEX &&
-                s->length == 1 && (key | 32u) == 'd')
-                next->length = 1;
-            if (!(rules & SK_NO_SPELL) && !next->literal && !possible(next, rules)) {
-                if (rules & SK_NO_RESTORE) next->literal = SK_PLAIN;
-                else restore(next, SK_PLAIN);
-            }
+        } else if (!extend(next, key, rules)) {
+            if (rules & SK_NO_RESTORE) next->literal = SK_PLAIN;
+            else restore(next, rebuilds(s, rules) ? SK_RESTORED : SK_PLAIN);
         }
     } else {
         *out = (sk_transition){0};
