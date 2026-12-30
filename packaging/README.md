@@ -37,10 +37,12 @@ bash platform/macos/build.sh
 bash packaging/macos.sh
 ```
 
-Gói `SKey-<phiên bản>-macOS-universal.pkg` chứa một ứng dụng `/Applications/SKey.app` (arm64 và x86_64). Thoát SKey trước khi nâng cấp. Gói chỉ cập nhật SKey.app, không chạy tập lệnh cài đặt và giữ tùy chọn người dùng. Mở SKey, dùng bàn phím ABC và cấp quyền Accessibility từ biểu tượng thanh menu. Ứng dụng phát triển được ký ad hoc.
+Gói `SKey-<phiên bản>-macOS-universal.pkg` chứa một ứng dụng `/Applications/SKey.app` (arm64 và x86_64). Khi cài thủ công, thoát SKey trước khi mở gói. Sau khi cài trên ổ khởi động, `postinstall` chuyển quyền sở hữu riêng cây `SKey.app` cho tài khoản quản trị đang đăng nhập để lần sau ứng dụng tự cập nhật. Bỏ qua nếu không xác định được tài khoản, là root hoặc không thuộc nhóm admin. Không đổi quyền thư mục `/Applications` hay tùy chọn người dùng. Mở SKey, dùng bàn phím ABC và cấp quyền Accessibility từ biểu tượng thanh menu. Ứng dụng phát triển được ký ad hoc.
 
 Bản phát hành macOS được ký bằng **Developer ID Application** và **Developer ID Installer**, được Apple công chứng và đính kèm vé công chứng. Quy trình dừng nếu thiếu bất kỳ bí mật nào: `APPLE_CERT_P12`, `APPLE_CERT_PASSWORD`, `APPLE_SIGN_APP_IDENTITY`, `APPLE_SIGN_INSTALLER_IDENTITY`, `APPLE_NOTARY_APPLE_ID`, `APPLE_NOTARY_TEAM_ID`, `APPLE_NOTARY_PASSWORD`.
 
 ## Kiểm tra phiên bản
 
-Trên macOS, chọn **Kiểm tra cập nhật…** trên thanh menu. Trên Windows, chọn mục cập nhật trong menu **…**. Ứng dụng kiểm tra bản phát hành ổn định công khai của [vuhoanglam/skey](https://github.com/vuhoanglam/skey/releases). Mặc định SKey kiểm tra hằng ngày; tắt **Tự động kiểm tra cập nhật** trong cài đặt nếu muốn. Chọn bản mới để tải và xác thực bộ cài trước khi xác nhận cài đặt. Nếu thiếu bộ cài hoặc SHA256SUMS.txt, dùng trang Releases. Chỉ push lên main chưa tạo phiên bản trong Releases.
+Trên macOS, chọn **Kiểm tra cập nhật…** trên thanh menu. Trên Windows, chọn mục cập nhật trong menu **…**. Ứng dụng kiểm tra bản phát hành ổn định công khai của [vuhoanglam/skey](https://github.com/vuhoanglam/skey/releases). Mặc định SKey kiểm tra hằng ngày; tắt **Tự động kiểm tra cập nhật** trong cài đặt nếu muốn. Bấm **Cập nhật** để tải và xác thực bộ cài. Nếu thiếu bộ cài hoặc SHA256SUMS.txt, dùng trang Releases. Chỉ push lên main chưa tạo phiên bản trong Releases.
+
+Trên macOS, SKey kiểm tra SHA-256, chữ ký Developer ID Installer và Gatekeeper, rồi giải nén gói mà không chạy tập lệnh. Sau khi kiểm tra chữ ký Developer ID Application, Team ID, mã ứng dụng và phiên bản, SKey đổi chỗ hai ứng dụng bằng một thao tác nguyên tử và mở lại trên thanh menu. Nếu bản mới không khởi động được, SKey đổi lại và bản cũ tiếp tục chạy. Khi không ghi được ứng dụng hoặc thư mục chứa nó (chẳng hạn bản cũ thuộc root hoặc tài khoản thường), SKey mở gói đã xác thực bằng Trình cài đặt macOS. Lần nâng cấp từ 0.6.1 vẫn cần đi qua trình cài đặt.

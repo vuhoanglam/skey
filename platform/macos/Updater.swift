@@ -5,7 +5,7 @@ import CryptoKit
 import Foundation
 
 enum UpdateError: LocalizedError {
-    case notFound, download, checksum, signature, open
+    case notFound, download, checksum, signature, expand, open, launch, rollback(URL)
 
     var errorDescription: String? {
         switch self {
@@ -13,6 +13,9 @@ enum UpdateError: LocalizedError {
         case .download: return "Không tải được bản cập nhật từ GitHub."
         case .checksum: return "Mã SHA-256 của bộ cài không khớp hoặc không có trong SHA256SUMS.txt."
         case .signature: return "Chữ ký Developer ID hoặc kiểm tra Gatekeeper không hợp lệ."
+        case .expand: return "Không thể giải nén bản cập nhật. Kiểm tra dung lượng đĩa rồi thử lại."
+        case .launch: return "Không thể khởi động bản mới. SKey vẫn dùng bản hiện tại."
+        case .rollback(let url): return "Không thể hoàn tác. Bản cũ vẫn chạy và được giữ tại \(url.path)."
         case .open: return "Không thể mở Trình cài đặt macOS."
         }
     }
@@ -103,7 +106,7 @@ private final class Download: NSObject, URLSessionDataDelegate, @unchecked Senda
     }
 }
 
-private enum Package {
+enum Package {
     static func download(_ url: URL, to target: URL, limit: Int) async throws {
         guard FileManager.default.createFile(atPath: target.path, contents: nil) else { throw UpdateError.download }
         let file = try FileHandle(forWritingTo: target)
@@ -112,7 +115,8 @@ private enum Package {
         try file.synchronize()
     }
 
-    static func check(_ command: String, _ arguments: [String], team: Bool = false) throws {
+    static func check(_ command: String, _ arguments: [String], team: Bool = false,
+                      failure: UpdateError = .signature) throws {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: command)
         process.arguments = arguments
@@ -123,7 +127,7 @@ private enum Package {
         try process.run()
         let report = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         process.waitUntilExit()
-        guard process.terminationReason == .exit, process.terminationStatus == 0 else { throw UpdateError.signature }
+        guard process.terminationReason == .exit, process.terminationStatus == 0 else { throw failure }
         if team {
             let leaf = report.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }
             guard leaf.contains(where: {
@@ -154,6 +158,7 @@ final class Updater: ObservableObject {
     @Published private(set) var installing = false
     @Published private(set) var checking = false
     @Published private(set) var status = ""
+    private(set) var replacing = false
     private var schedule: Task<Void, Never>?
     private let cache = UserDefaults(suiteName: "org.skey.updates")
     private let day: TimeInterval = 86400
@@ -239,9 +244,21 @@ final class Updater: ObservableObject {
                                        attributes: [.posixPermissions: 0o700])
                 created = true
                 let pkg = try await Package.prepare(release, in: directory)
-                guard NSWorkspace.shared.open(pkg) else { throw UpdateError.open }
-                NSApp.terminate(nil)
+                // Allow Quit during the download, but not mid-exchange.
+                replacing = true
+                let gate: FileHandle?
+                switch try await AppUpdate.replace(from: pkg, release: release, current: Bundle.main.bundleURL) {
+                case .installer:
+                    guard NSWorkspace.shared.open(pkg) else { throw UpdateError.open }
+                    gate = nil
+                case .relaunch(let handle):
+                    try? fm.removeItem(at: directory)
+                    gate = handle
+                }
+                replacing = false
+                withExtendedLifetime(gate) { NSApp.terminate(nil) }
             } catch {
+                replacing = false
                 if created { try? fm.removeItem(at: directory) }
                 let alert = NSAlert(error: error)
                 alert.messageText = "Không thể cập nhật SKey"

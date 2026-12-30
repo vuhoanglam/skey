@@ -1,0 +1,13 @@
+#!/bin/sh
+# A console admin can already replace entries in /Applications. Never give a
+# standard user control of an application shared by other accounts.
+set -eu
+[ "${3:-}" = / ] || exit 0
+uid=$(/usr/bin/stat -f %u /dev/console) || exit 0
+case "$uid" in ''|0|*[!0-9]*) exit 0 ;; esac
+# macOS admin group (gid 80).
+groups=$(/usr/bin/id -G "$uid") || exit 0
+case " $groups " in *" 80 "*) ;; *) exit 0 ;; esac
+app=/Applications/SKey.app
+[ -d "$app" ] && [ ! -L "$app" ] || exit 0
+/usr/sbin/chown -RPx "$uid" "$app"

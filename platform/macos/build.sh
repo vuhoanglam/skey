@@ -52,7 +52,7 @@ for arch in arm64 x86_64; do
     done
     swiftc=(xcrun --sdk macosx swiftc -target "$arch-apple-macosx$MACOSX_DEPLOYMENT_TARGET"
             -swift-version 5 -O -import-objc-header include/skey.h)
-    common=("$src"/{Preferences,MacroFile,AppQuirks,HookEngine,ReleaseTag,Updater}.swift
+    common=("$src"/{Preferences,MacroFile,AppQuirks,HookEngine,ReleaseTag,AppUpdate,Updater}.swift
             "${objects[@]}" -framework AppKit -framework CryptoKit)
     "${swiftc[@]}" -parse-as-library "${common[@]}" "$src"/{Panels,Settings,Smoke}.swift -o "$dir/smoke"
     "${swiftc[@]}" -parse-as-library "${common[@]}" "$src"/{main,PopoverView,Window,Settings,Panels,AccessibilityGuide}.swift \

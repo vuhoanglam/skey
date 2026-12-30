@@ -6,7 +6,9 @@ SKey processes input offline. It sends no keystrokes, abbreviations, user profil
 
 On Windows, **Universal Hook Mode receives keystrokes even in password fields**. It processes them in memory without logging or saving them. TSF skips fields the application marks as password or private; some applications omit these markers. Quit SKey before entering sensitive text if you want to stop the hook.
 
-Installers and `SHA256SUMS.txt` are fetched only on user request, over HTTPS with GitHub host restrictions and a 128 MiB installer limit. Both platforms verify the exact filename and SHA-256. The checksum comes from the same release: it detects corruption but cannot independently authenticate the publisher. Windows requires user confirmation before elevation; macOS also checks the Developer ID Installer team and Gatekeeper before opening Installer.
+Installers and `SHA256SUMS.txt` are fetched only on user request, over HTTPS with GitHub host restrictions and a 128 MiB installer limit. Both platforms verify the exact filename and SHA-256. The checksum comes from the same release: it detects corruption but cannot independently authenticate the publisher. Windows requires user confirmation before elevation.
+
+macOS verifies the Developer ID Installer team and Gatekeeper assessment before extracting the package without executing scripts. SKey strictly checks the app signature across architectures, Developer ID Application team `KBQW3MPPUJ`, bundle ID `org.skey.SKey` and release version before exchanging bundles at the running app's path. Only a write restriction routes the verified package to Installer. On the startup volume, the package's sole postinstall script gives ownership of the installed app tree to the logged-in console user only if that user is an administrator. No privileged helper is installed.
 
 ## Code Signing Policy
 

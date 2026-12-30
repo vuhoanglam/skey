@@ -23,7 +23,8 @@ version = re.search(r'project\(SKey VERSION ([\d.]+)', source('CMakeLists.txt'))
 def check_agent(plist):
     info = plistlib.loads(plist.read_bytes())
     require(version, [info['CFBundleShortVersionString']])
-    if info['LSUIElement'] is not True or info['CFBundleExecutable'] != 'SKey':
+    if (info['CFBundleIdentifier'] != 'org.skey.SKey' or info['LSUIElement'] is not True
+            or info['CFBundleExecutable'] != 'SKey'):
         raise ValueError('Expected the SKey menu-bar agent')
     return info
 
@@ -36,8 +37,14 @@ def check_package(package):
         metadata = ET.parse(expanded/'PackageInfo').getroot()
         if metadata.get('install-location') != '/' or metadata.get('version') != version:
             raise ValueError('Wrong package destination or version')
-        if metadata.find('scripts/*') is not None:
-            raise ValueError('Unexpected installer scripts')
+        scripts = [(node.tag, node.get('file')) for node in metadata.findall('scripts/*')]
+        scripts_dir = expanded/'Scripts'
+        script = scripts_dir/'postinstall'
+        if (scripts != [('postinstall', './postinstall')] or list(scripts_dir.iterdir()) != [script]
+                or script.is_symlink() or script.stat().st_mode & 0o777 != 0o755
+                or script.read_bytes() != (root/'packaging/macos/postinstall').read_bytes()):
+            raise ValueError('Expected only the reviewed ownership postinstall')
+        subprocess.run(['/bin/sh', '-n', script], check=True)
 
         payload = expanded/'Payload'
         app = payload/'Applications/SKey.app'

@@ -38,7 +38,10 @@ for entry in entries:
     entry['BundleOverwriteAction'] = 'upgrade'
 path.write_bytes(plistlib.dumps(entries))
 PY
+mkdir "$root/scripts"
+/usr/bin/install -m 755 packaging/macos/postinstall "$root/scripts/postinstall"
 pkg_args=(
+    --scripts "$root/scripts"
     --root "$root/files"
     --identifier org.skey.desktop
     --version "$version"

@@ -134,6 +134,7 @@ final class Agent: NSObject, NSApplicationDelegate, ObservableObject {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        let updated = AppUpdate.waitForPreviousInstance()
         item.button?.target = self
         item.button?.action = #selector(showPopover)
         popover.behavior = .transient
@@ -155,7 +156,11 @@ final class Agent: NSObject, NSApplicationDelegate, ObservableObject {
         activated()
         checkTrust()
         Updater.shared.scheduleChecks(options.autoUpdate)
-        if !trusted { showPopover() }
+        if !trusted && !updated { showPopover() }
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        Updater.shared.replacing ? .terminateCancel : .terminateNow
     }
 
     func applicationWillTerminate(_ notification: Notification) {
