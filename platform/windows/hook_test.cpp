@@ -24,6 +24,7 @@ struct Keyboard {
     HookEngine engine;
     HWND ime=nullptr;
     BYTE keys[256]{};
+    DWORD injected=0;
     std::wstring text;
     std::wstring selection; // Simulates an active inline suggestion selected after `text`.
     Keyboard() {
@@ -36,7 +37,7 @@ struct Keyboard {
         engine.focus(p,L"editor.exe");
     }
     bool send(UINT vk,DWORD flags=0,ULONG_PTR extra=0) {
-        KBDLLHOOKSTRUCT event{vk,0,flags,0,extra};
+        KBDLLHOOKSTRUCT event{vk,0,flags|injected,0,extra};
         return engine.dispatch(event,keys,nullptr,ime,layout);
     }
     void applyBatch(UINT vk=0, wchar_t fallback=0, bool releasing=false) {
@@ -140,10 +141,24 @@ int main(int argc,char **argv) {
         k.text=L"x ";
         k.type("as");
         CHECK(k.text==L"x á");
-        CHECK(!k.send(VK_BACK,LLKHF_INJECTED,0) && !e.batch.count);
+        CHECK(!k.send(VK_BACK,LLKHF_INJECTED,1) && !e.batch.count);
         k.text.pop_back(); // simulate the foreign injected backspace
         k.type("f");
         CHECK(k.text==L"x f");
+        // UltraViewer, RDP and the on-screen keyboard inject untagged keys.
+        k.injected=LLKHF_INJECTED;
+        k.text.clear();
+        e.reset();
+        k.type("tieengs vieetj");
+        CHECK(k.text==L"tiếng việt");
+        CHECK(!k.send(VK_BACK) && !e.batch.count);
+        k.text.pop_back();
+        k.type("n");
+        CHECK(k.text==L"tiếng việ" L"n");
+        // Text packets are finished text, not keys.
+        k.type(" a");
+        CHECK(!k.send(VK_PACKET) && !e.hasPending());
+        k.injected=0;
     } else if (test=="unicode") {
         CHECK(!k.send('A') && !e.batch.count);
         CHECK(k.send('S') && e.batch.count==4);
@@ -199,7 +214,7 @@ int main(int argc,char **argv) {
         k.send(VK_LEFT);
         CHECK(!e.hasPending());
         k.type("a");
-        k.send('A',LLKHF_INJECTED);
+        k.send('A',LLKHF_INJECTED,1);
         CHECK(!e.hasPending());
         k.type("a");
         e.focus(e.prefs,L"editor.exe");
@@ -243,12 +258,22 @@ int main(int argc,char **argv) {
         CHECK(k.send(VK_SPACE) && !e.toggled && !e.prefs.enabled);
         CHECK(k.send(VK_SPACE,LLKHF_UP));
         e.prefs.toggleKey=MAKEWORD(0,HOTKEYF_CONTROL|HOTKEYF_SHIFT);
-        CHECK(!k.send(VK_SHIFT) && !e.toggled);
-        // Modifier-only chord waits until ALL chord modifiers are released.
-        CHECK(!k.send(VK_SHIFT,LLKHF_UP) && !e.toggled);
+        // Ctrl stays down. Every tap of Shift toggles once, on its release.
+        for (bool enabled:{true,false,true}) {
+            k.keys[VK_SHIFT]=0;
+            CHECK(!k.send(VK_SHIFT) && !e.toggled);
+            k.keys[VK_SHIFT]=0x80;
+            CHECK(!k.send(VK_SHIFT,LLKHF_UP) && e.toggled && e.prefs.enabled==enabled);
+        }
         k.keys[VK_SHIFT]=0;
-        CHECK(!k.send(VK_CONTROL,LLKHF_UP) && e.toggled && e.prefs.enabled);
+        CHECK(!k.send(VK_CONTROL,LLKHF_UP) && !e.toggled && e.prefs.enabled);
         k.keys[VK_CONTROL]=0;
+        // Another key in between means some other shortcut.
+        k.keys[VK_CONTROL]=0x80;
+        CHECK(!k.send(VK_SHIFT));
+        k.keys[VK_SHIFT]=0x80;
+        CHECK(!k.send(VK_LEFT) && !k.send(VK_SHIFT,LLKHF_UP) && !e.toggled && e.prefs.enabled);
+        k.keys[VK_SHIFT]=k.keys[VK_CONTROL]=0;
 
         e.prefs.toggleKey=MAKEWORD(0,HOTKEYF_CONTROL|HOTKEYF_ALT);
         CHECK(validChord(e.prefs.toggleKey));
@@ -258,17 +283,17 @@ int main(int argc,char **argv) {
             CHECK(!k.send(alt) && !e.toggled);
             k.keys[VK_MENU]=k.keys[alt]=0x80;
             if (cancel) CHECK(!k.send('Q') && !e.toggled);
-            CHECK(!k.send(alt,LLKHF_UP) && !e.toggled);
+            CHECK(!k.send(alt,LLKHF_UP));
             k.keys[VK_MENU]=k.keys[alt]=0;
-            CHECK(!k.send(VK_LCONTROL,LLKHF_UP));
+            CHECK(!k.send(VK_LCONTROL,LLKHF_UP) && !e.toggled);
             k.keys[VK_CONTROL]=k.keys[VK_LCONTROL]=0;
         };
         chord(VK_RMENU,false);
-        CHECK(!e.toggled && e.prefs.enabled);
+        CHECK(e.prefs.enabled);
         chord(VK_LMENU,true);
-        CHECK(!e.toggled && e.prefs.enabled);
+        CHECK(e.prefs.enabled);
         chord(VK_LMENU,false);
-        CHECK(e.toggled && !e.prefs.enabled);
+        CHECK(!e.prefs.enabled);
     } else if (test=="profiles") {
         e.prefs.remember=e.prefs.macrosOff=true;
         e.prefs.apply(RememberE,false);
@@ -307,21 +332,23 @@ int main(int argc,char **argv) {
         CHECK(k.text==L"tieengs");
         CHECK(k.send('Z',LLKHF_UP));
         k.keys[VK_CONTROL]=k.keys[VK_RCONTROL]=k.keys[VK_SHIFT]=0;
-        // Modifier-only Ctrl+Shift restore: apply batch WHILE last modifier (VK_LCONTROL)
-        // is still down (matching WH_KEYBOARD_LL timing) and verify it is released and NOT re-pressed.
+        // Modifier-only Ctrl+Shift restore, applied while both keys still read as down
+        // (WH_KEYBOARD_LL timing). Shift first: Ctrl is still held and must be pressed
+        // again. Ctrl first: it must stay released.
         e.prefs.restoreKey=MAKEWORD(0,HOTKEYF_CONTROL|HOTKEYF_SHIFT);
-        k.text.clear();
-        e.reset();
-        k.type("as");
-        CHECK(k.text==L"á");
-        k.keys[VK_CONTROL]=k.keys[VK_LCONTROL]=k.keys[VK_SHIFT]=0x80;
-        CHECK(!k.send(VK_SHIFT) && !e.batch.count);
-        CHECK(!k.send(VK_SHIFT,LLKHF_UP) && !e.batch.count);
-        k.keys[VK_SHIFT]=0;
-        CHECK(!k.send(VK_LCONTROL,LLKHF_UP) && e.batch.count>0);
-        k.applyBatch(0,0,/*releasing=*/true);
-        k.keys[VK_CONTROL]=k.keys[VK_LCONTROL]=0;
-        CHECK(k.text==L"as");
+        for (int first:{VK_SHIFT,VK_LCONTROL}) {
+            k.text.clear();
+            e.reset();
+            k.type("as");
+            CHECK(k.text==L"á");
+            k.keys[VK_CONTROL]=k.keys[VK_LCONTROL]=k.keys[VK_SHIFT]=0x80;
+            CHECK(!k.send(VK_SHIFT) && !e.batch.count);
+            CHECK(!k.send(first,LLKHF_UP) && e.batch.count>0);
+            k.applyBatch(0,0,/*releasing=*/first==VK_LCONTROL);
+            CHECK(k.text==L"as");
+            CHECK(!k.send(first==VK_SHIFT?VK_LCONTROL:VK_SHIFT,LLKHF_UP) && !e.batch.count);
+            k.keys[VK_CONTROL]=k.keys[VK_LCONTROL]=k.keys[VK_SHIFT]=0;
+        }
         // Repaired word ended by an AltGr character (`bafc` + AltGr+E -> `@`):
         // AltGr must be released for VK_BACK, then restored BEFORE re-sending `E` so `@` survives.
         k.text.clear();

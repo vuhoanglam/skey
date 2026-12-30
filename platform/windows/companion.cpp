@@ -1570,6 +1570,11 @@ bool App::checkPanels() {
         }
         if (d.macroPage()) {
             if (!(GetWindowLongW(GetDlgItem(w,I_VALUE),GWL_STYLE)&ES_MULTILINE)) ok=false;
+            // Vietnamese goes into the text of a macro, never into its name.
+            Preferences body=prefs,name=prefs;
+            composeInside(body,GetDlgItem(w,I_VALUE));
+            composeInside(name,GetDlgItem(w,I_NAME));
+            if (body.excluded || body.toggleKey || body.tracksMacros() || !name.excluded) ok=false;
         } else {
             if (!late) SendDlgItemMessageW(w,I_RULE+ForceE,BM_CLICK,0,0);
             if (d.choice!=ForceE) ok=false;
@@ -2075,8 +2080,7 @@ int run(HINSTANCE instance,int display,const std::wstring &command) {
             continue;
         }
         if (msg.message==WM_KEYUP || msg.message==WM_SYSKEYUP) {
-            if ((modifier(msg.wParam)&HIBYTE(modifierChord)) &&
-                !(pressedModifiers()&HIBYTE(modifierChord))) {
+            if (modifier(msg.wParam)&HIBYTE(modifierChord)) {
                 if (modifierChord==app.prefs.toggleKey) app.click(app.prefs.enabled?TypeEnglish:TypeVietnamese);
                 else if (app.page==PreviewPage && app.state.length && app.prefs.escape &&
                          modifierChord==app.prefs.restoreKey)

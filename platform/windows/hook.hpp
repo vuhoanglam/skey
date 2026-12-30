@@ -40,6 +40,12 @@ struct ForegroundApp {
     std::wstring exe=baseName(path);
 };
 
+// Remote control and the on-screen keyboard inject plain keys, which are typing.
+// Text packets and events tagged by their sender are the output of other tools.
+inline bool foreignInput(const KBDLLHOOKSTRUCT &event) {
+    return (event.flags&LLKHF_INJECTED) && (event.dwExtraInfo || event.vkCode==VK_PACKET);
+}
+
 // Called only by the companion's message thread.
 namespace hook {
 inline constexpr UINT refreshMessage=WM_APP+16;

@@ -1,11 +1,22 @@
 #pragma once
 #include "settings.hpp"
+#include "resources.h"
 
 namespace sk_win {
 inline bool navigation(WPARAM vk) { return vk>=VK_PRIOR && vk<=VK_DOWN; }
 
 inline bool altGr(const BYTE *keys) {
     return (keys[VK_CONTROL]&keys[VK_RMENU]&0x80)!=0;
+}
+
+// SKey's own window takes plain keys: Gõ thử composes by itself, and names of
+// macros and apps are ASCII. Only the text of a macro is typed in Vietnamese,
+// without expanding macros. The window handles the shortcuts.
+inline void composeInside(Preferences &prefs, HWND focus) {
+    if (GetDlgCtrlID(focus)==I_VALUE) {
+        prefs.toggleKey=0;
+        prefs.macros=prefs.macrosOff=false;
+    } else prefs.excluded=true;
 }
 
 // ToUnicodeEx flag 4 leaves the layout's dead-key state untouched.
