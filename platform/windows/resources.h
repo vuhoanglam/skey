@@ -16,4 +16,5 @@
 #define I_NEW 222
 #define I_EXPORT 223
 #define I_CLOSE 224
+#define I_EDIT 230
 #define I_RULE 225

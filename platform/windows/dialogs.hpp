@@ -136,11 +136,16 @@ struct Dialog {
     }
     // Centred on the owner, or where a change of monitor suggests.
     virtual void position(HWND w,const RECT *suggested=nullptr) {
+        place(w,suggested,GetWindow(w,GW_OWNER));
+    }
+    void place(HWND w,const RECT *suggested,HWND owner) {
         MONITORINFO info{};
         info.cbSize=sizeof(info);
-        HWND owner=GetWindow(w,GW_OWNER);
+        POINT cursor{};
+        if (!owner) GetCursorPos(&cursor);
         GetMonitorInfoW(suggested?MonitorFromRect(suggested,MONITOR_DEFAULTTONEAREST):
-                        MonitorFromWindow(owner,MONITOR_DEFAULTTONEAREST),&info);
+                        owner?MonitorFromWindow(owner,MONITOR_DEFAULTTONEAREST):
+                              MonitorFromPoint(cursor,MONITOR_DEFAULTTONEAREST),&info);
         const RECT work=info.rcWork;
         dpi=ui::fitted(dpi,work,span(),height());
         RECT anchor=work;

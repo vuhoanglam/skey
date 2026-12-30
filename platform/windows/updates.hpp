@@ -8,6 +8,7 @@
 #include <memory>
 #include <thread>
 #include <atomic>
+#include <functional>
 #include <bcrypt.h>
 #include <roapi.h>
 #include <windows.data.json.h>
@@ -16,6 +17,8 @@
 
 namespace sk_win {
 inline constexpr UINT update_result=WM_APP+10;
+inline constexpr UINT update_progress=WM_APP+11;
+inline constexpr UINT update_permission=WM_APP+12;
 inline constexpr wchar_t releases_url[]=L"https://github.com/vuhoanglam/skey/releases";
 
 inline bool releaseAssetURL(const std::wstring &url,const std::wstring &tag,const std::wstring &name) {
@@ -94,8 +97,8 @@ inline ReleaseInfo parseRelease(const std::string &json) {
     return {};
 }
 
-template<class Write>
-inline DWORD download(std::wstring url,size_t limit,Write write) {
+using WriteChunk=std::function<bool(const char *,DWORD,size_t,DWORD)>;
+inline DWORD download(std::wstring url,size_t limit,const WriteChunk &write) {
     using Handle=std::unique_ptr<void,decltype(&WinHttpCloseHandle)>;
     Handle session(WinHttpOpen(L"SKey",WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
             WINHTTP_NO_PROXY_NAME,WINHTTP_NO_PROXY_BYPASS,0),WinHttpCloseHandle);
@@ -136,14 +139,14 @@ inline DWORD download(std::wstring url,size_t limit,Write write) {
             if (!WinHttpReadData(request.get(),buffer,sizeof(buffer),&n)) return 0;
             if (!n) return total && (!length || total==length)?200:0;
             total+=n;
-            if (total>limit || !write(buffer,n)) return 0;
+            if (total>limit || (length && total>length) || !write(buffer,n,total,length)) return 0;
         }
     }
     return 0;
 }
 
 inline DWORD metadata(const std::wstring &url,std::string &text) {
-    return download(url,metadata_limit,[&](const char *data,DWORD n) {
+    return download(url,metadata_limit,[&](const char *data,DWORD n,size_t,DWORD) {
         text.append(data,n);
         return true;
     });
@@ -289,14 +292,21 @@ public:
         if (!directory.empty()) RemoveDirectoryW(directory.c_str());
     }
     bool ready() const { return verified; }
-    bool fetch(const ReleaseInfo &info) {
+    bool fetch(const ReleaseInfo &info,HWND window) {
         std::string sums;
         if (!info.installable() || metadata(info.sums,sums)!=200) return false;
         auto expected=expectedSHA256(sums,info.filename());
         if (expected.empty()) return false;
         if (!prepareDirectory() || !createFile()) return false;
-        if (download(info.installer,installer_limit,[&](const char *buf,DWORD n) {
-            return append(buf,n);
+        unsigned last=0;
+        if (download(info.installer,installer_limit,[&](const char *buf,DWORD n,size_t total,DWORD length) {
+            if (!append(buf,n)) return false;
+            if (length) {
+                const auto percent=static_cast<unsigned>(total*100/length);
+                if (percent!=last) PostMessageW(window,update_progress,percent,0);
+                last=percent;
+            }
+            return true;
         })!=200) return false;
         return verify(expected);
     }
@@ -381,12 +391,23 @@ struct UpdateJob {
     Installer installer;
     DWORD launched=ERROR_INVALID_STATE;
     std::atomic<bool> done{false};
+    static std::shared_ptr<UpdateJob> start(HWND w,UpdateAction action,std::wstring exe,
+                                            const ReleaseInfo *update=nullptr) {
+        auto job=std::make_shared<UpdateJob>();
+        job->window=w;
+        job->action=action;
+        if (update) job->release=*update;
+        std::thread(&UpdateJob::run,job,std::move(exe)).detach();
+        return job;
+    }
     void run(const std::wstring &exe) {
         try {
             // Launch here, not on the thread of the keyboard hook: Windows waits
             // for that one on every key while the UAC prompt is open.
             if (action!=UpdateAction::Install) release=checkInChild(exe);
-            else if (installer.fetch(release) && expectUpdate(release.label())) {
+            else if (installer.fetch(release,window) && expectUpdate(release.label())) {
+                // Present the permission prompt state before entering the secure desktop.
+                SendMessageW(window,update_permission,0,0);
                 launched=installer.launch(window);
                 if (launched!=ERROR_SUCCESS) takeExpectedUpdate();
             }

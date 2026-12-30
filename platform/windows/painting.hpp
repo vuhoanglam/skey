@@ -216,10 +216,12 @@ class Writer final : IDWriteTextRenderer {
     HRESULT STDMETHODCALLTYPE DrawStrikethrough(void *,FLOAT,FLOAT,const DWRITE_STRIKETHROUGH *,IUnknown *) override { return S_OK; }
     HRESULT STDMETHODCALLTYPE DrawInlineObject(void *context,FLOAT x,FLOAT y,IDWriteInlineObject *sign,BOOL sideways,
                                                BOOL rtl,IUnknown *effect) override {
+        trimmed=true;
         return sign->Draw(context,this,x,y,sideways,rtl,effect); // the ellipsis
     }
 
 public:
+    bool trimmed=false; // set when DirectWrite substitutes an ellipsis during painting
     enum Face { Regular, Strong, Icon };
     static Writer &get() { static Writer writer; return writer; }
     bool ready() const { return sheet && smooth; }

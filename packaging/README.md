@@ -6,7 +6,7 @@ Các lệnh bên dưới tạo gói thử nghiệm trong `build/packages/`, khô
 
 ## Windows x64
 
-**Bản Windows hiện chưa ký số.** Kế hoạch ký qua [SignPath.io](https://signpath.io/) đang chờ [SignPath Foundation](https://signpath.org/) phê duyệt. Ghi chú phát hành nêu rõ tình trạng chưa ký. Sau khi được duyệt và bật `SIGNPATH_ENABLED=true`, quy trình sẽ ký và kiểm tra `SKey.exe` và `skey_tsf.dll` trước khi đóng gói, rồi ký và kiểm tra bộ cài. Nếu ký hoặc kiểm tra thất bại, quy trình dừng.
+**Bản Windows hiện chưa ký số.** Kế hoạch ký qua [SignPath.io](https://signpath.io/) đang chờ [SignPath Foundation](https://signpath.org/) phê duyệt. Ghi chú phát hành nêu rõ tình trạng chưa ký. Sau khi được duyệt và bật `SIGNPATH_ENABLED=true`, quy trình sẽ ký và kiểm tra `SKey.exe`, `skey_tsf.dll` và `skey_path.exe` trước khi đóng gói, rồi ký và kiểm tra bộ cài. Nếu ký hoặc kiểm tra thất bại, quy trình dừng.
 
 Dùng Visual Studio, CMake và NSIS **3.11 trở lên**. Từ thư mục gốc, chạy trong PowerShell.
 
@@ -17,7 +17,9 @@ ctest --test-dir build/native -C Release --output-on-failure
 ./packaging/windows.ps1
 ```
 
-Chuyển sang bàn phím khác, thoát SKey từ khay và đóng các ứng dụng đang dùng bộ gõ. Nếu từng đăng ký DLL thủ công ở thư mục khác, [hủy đăng ký DLL cũ](../platform/windows/README.md) trước. Trình cài đặt yêu cầu quyền quản trị, không có trang nào phải bấm, tự đóng rồi mở SKey khi xong. SKey tự cập nhật bằng cách chạy nó với `/S`, khi đó không hiện cửa sổ nào ngoài thông báo lỗi. Nếu hỏng giữa chừng, bản cũ được trả lại và mở lại. Trình cài đặt cài ứng dụng và DLL TSF trong Program Files, thêm lối tắt Start và mục gỡ cài đặt. Nếu dùng TSF, sau lần cài đầu hãy đăng nhập lại rồi thêm SKey vào bàn phím tiếng Việt. Khi cập nhật có thể cần khởi động lại để các ứng dụng nạp DLL mới.
+Chuyển sang bàn phím khác, thoát SKey từ khay và đóng các ứng dụng đang dùng bộ gõ. Nếu từng đăng ký DLL thủ công ở thư mục khác, [hủy đăng ký DLL cũ](../platform/windows/README.md) trước. Trình cài đặt yêu cầu quyền quản trị và hiển thị tiến trình trong một cửa sổ nhỏ của SKey. Cửa sổ tự đóng khi cài xong. Khi cập nhật, SKey hiển thị tiến trình tải, chờ bạn cấp quyền rồi chạy bộ cài với `/S`. Cả hai cách đều không hiện các trang của NSIS. Nếu hỏng giữa chừng, bản cũ được trả lại và mở lại. Lần đầu, chọn **Đổi…** nếu muốn đặt thư mục SKey ở nơi khác rồi bấm **Cài đặt**. Mặc định là `C:\Program Files\SKey`. Cập nhật giữ nguyên chỗ đã cài. Trình cài đặt thêm lối tắt Start và mục gỡ cài đặt. Nếu dùng TSF, sau lần cài đầu hãy đăng nhập lại rồi thêm SKey vào bàn phím tiếng Việt. Khi cập nhật có thể cần khởi động lại để các ứng dụng nạp DLL mới.
+
+Chỉ chọn ổ NTFS cố định trên máy. SKey tạo thư mục riêng với quyền ghi dành cho quản trị viên và hệ thống. Không chọn liên kết, thư mục do người dùng thường quản lý hoặc thư mục SKey chứa dữ liệu riêng. Để cài tự động, dùng `/S`; nếu cần, thêm `/D=D:\SKey` cuối dòng lệnh, không đặt trong dấu nháy ngay cả khi đường dẫn có khoảng trắng. Tham số này chỉ áp dụng lần đầu và chịu cùng kiểm tra quyền.
 
 **Chọn một chế độ nhập** trong `SKey.exe`:
 
