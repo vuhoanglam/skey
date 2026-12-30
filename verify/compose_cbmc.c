@@ -225,6 +225,27 @@ void check_foreign(void)
     if (i < s.length) assert(s.text[i] == s.raw[i]);
 }
 
+/* baóc, muán and hoán without the coda, every tone and both styles. The rest
+ * keeps its letters, and a word whose tone is already in place stays. */
+void check_retone(void)
+{
+    const uint32_t pairs[][3] = {{'b', A, O}, {'m', U, A}, {'c', I, A}, {'h', O, A}, {'q', U, A}};
+    unsigned which = nondet_u8(), tone = nondet_u8();
+    _Bool modern = nondet_bool(), placed = nondet_bool();
+    __CPROVER_assume(which < 5 && tone < 6);
+    const uint32_t *w = pairs[which];
+    /* hoá in the modern style, and quá, whose u belongs to the onset. */
+    int second = which == 4 || (which == 3 && modern);
+    int before = placed ? second : 1;
+    sk_state s = {.text = {w[0], forms[w[1] * 12u + (before ? 0 : tone)],
+                           forms[w[2] * 12u + (before ? tone : 0)]},
+                  .length = 3, .raw_length = 3, .modern = modern};
+    sk_retone(&s);
+    assert(s.length == 3 && s.raw_length == 3 && s.text[0] == w[0]);
+    assert(s.text[1] == forms[w[1] * 12u + (second ? 0 : tone)]);
+    assert(s.text[2] == forms[w[2] * 12u + (second ? tone : 0)]);
+}
+
 /* Check one arbitrary edge of each three-step trace, with the preceding
  * expected display as input. This keeps a single composer in the formula. */
 void check_double_o(void)

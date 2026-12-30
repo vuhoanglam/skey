@@ -5,16 +5,25 @@
 #include "edit.h"
 #include "phonology.h"
 #include <assert.h>
+#include <stddef.h>
 
 extern uint8_t nondet_u8(void);
 extern uint32_t nondet_u32(void);
 extern sk_state nondet_state(void);
 extern _Bool nondet_bool(void);
 extern sk_transition nondet_transition(void);
+/* CBMC built-ins, declared for the GCC syntax check. */
+extern size_t __CPROVER_POINTER_OFFSET(const void *);
+extern _Bool __CPROVER_same_object(const void *, const void *);
 static sk_state initial, candidate;
-static _Bool composed;
+static _Bool composed, checked_prefix, replayed;
 static sk_transition result;
 static uint8_t flags;
+static uint32_t pressed;
+
+/* Constant per entry point, so that symbolic execution separates the paths. */
+enum { COMPOSING_WORD, LITERAL_WORD, RESTORED_BACKSPACE };
+static unsigned path;
 
 static int unicode(uint32_t x)
 {
@@ -23,10 +32,13 @@ static int unicode(uint32_t x)
 
 void sk_compose(sk_state *s, uint32_t key)
 {
-    assert(!composed);
-    composed = 1;
+    assert(path != LITERAL_WORD);
+    __CPROVER_assume(path != LITERAL_WORD);
+    const int typed = path == COMPOSING_WORD && s == &result.next;
+    assert(!typed || !composed);
     assert(s->length < s->raw_length && s->raw_length <= SK_CAPACITY);
     assert(s->raw[s->raw_length - 1] == key);
+    assert(key == (typed ? pressed : initial.raw[s->raw_length - 1]));
     uint8_t n = nondet_u8();
     __CPROVER_assume(n && n >= s->length && n <= s->raw_length);
     s->length = n;
@@ -35,7 +47,21 @@ void sk_compose(sk_state *s, uint32_t key)
         s->text[i] = nondet_u32();
         __CPROVER_assume(i >= n || unicode(s->text[i]));
     }
+    if (!typed) { /* session_cbmc covers what a rebuild shows */
+        replayed = 1;
+        return;
+    }
+    composed = 1;
     candidate = *s;
+}
+
+/* session_cbmc checks when and on what this is called. */
+void sk_retone(sk_state *s)
+{
+    for (unsigned i = 0; i < SK_CAPACITY; ++i) {
+        s->text[i] = nondet_u32();
+        __CPROVER_assume(i >= s->length || unicode(s->text[i]));
+    }
 }
 
 /* On the NFC output alphabet every non-ASCII letter except đ/Đ is a
@@ -62,9 +88,34 @@ static void check_slice(const sk_state *s, const uint32_t *p, uint8_t n)
     }
 }
 
+/* The wrapper answers a borrowed initial without a vowel by itself. */
+static int needs_dfa(const sk_state *s)
+{
+    const uint32_t c = s->text[0] | 32u;
+    const int borrowed = (flags & SK_FJWZ) &&
+                         (c == 'f' || c == 'j' || c == 'w' || c == 'z');
+    return !s->literal && (!borrowed || (s->length > 1 && vowel(s->text[1])));
+}
+
+/* The expected state follows from the phase, never from p: a wrong pointer
+ * must fail. Typing asks about next first, then rebuilds() about its copy. */
 int sk_prefix_possible(const uint32_t *p, uint8_t n)
 {
-    check_slice(&result.next, p, n);
+    assert(path != LITERAL_WORD);
+    __CPROVER_assume(path != LITERAL_WORD);
+    if (path == COMPOSING_WORD && (checked_prefix || !needs_dfa(&result.next))) {
+        replayed = 1;
+        assert(!__CPROVER_same_object(p, &result) && !__CPROVER_same_object(p, &initial));
+        const sk_state *copy = (const sk_state *)(const void *)
+            ((const char *)p - __CPROVER_POINTER_OFFSET(p));
+        assert(copy->literal == SK_COMPOSING);
+        assert(copy->raw_length && copy->raw_length <= initial.raw_length);
+        assert(copy->raw[copy->raw_length - 1] == initial.raw[copy->raw_length - 1]);
+        check_slice(copy, p, n);
+    } else {
+        checked_prefix = 1;
+        check_slice(&result.next, p, n);
+    }
     return nondet_bool();
 }
 
@@ -88,19 +139,27 @@ void sk_make_edit(const uint32_t *p, uint8_t n, const uint32_t *q,
     edit->insert_count = m; /* conservative full replacement for bounds */
 }
 
-int main(void)
+static void check(void)
 {
     initial = nondet_state();
+    pressed = nondet_u32();
+    if (path == COMPOSING_WORD) initial.literal = SK_COMPOSING;
+    if (path == RESTORED_BACKSPACE) {
+        initial.literal = SK_RESTORED;
+        pressed = SK_BACKSPACE;
+    }
+    const uint32_t k = pressed;
     sk_state s = initial;
+    __CPROVER_assume(path != LITERAL_WORD || (s.literal &&
+                     !(s.literal == SK_RESTORED && k == SK_BACKSPACE)));
     __CPROVER_assume(s.length <= s.raw_length && s.raw_length <= SK_CAPACITY);
     __CPROVER_assume(s.length || !s.raw_length);
-    __CPROVER_assume(s.literal <= SK_PLAIN && s.method <= SK_VNI && s.modern <= 1);
+    __CPROVER_assume(s.literal <= SK_RESTORED && s.method <= SK_VNI && s.modern <= 1);
     for (unsigned i = 0; i < SK_CAPACITY; ++i) {
         __CPROVER_assume(i >= s.length || unicode(s.text[i]));
         __CPROVER_assume(i >= s.raw_length || unicode(s.raw[i]));
     }
     flags = nondet_u8();
-    const uint32_t k = nondet_u32();
     const unsigned simple = flags & (SK_SIMPLE1 | SK_SIMPLE2);
     const int valid = unicode(k) && flags < 64 && simple != 3 &&
                       (!simple || s.method == SK_TELEX);
@@ -112,19 +171,24 @@ int main(void)
     const int ok = sk_step_rules(&initial, k, flags, &result);
     assert(ok == valid);
     if (!ok) {
-        assert(!composed);
+        assert(!composed && !replayed);
         assert(((unsigned char *)&result)[byte] == prior);
-        return 0;
+        return;
     }
     sk_state t = result.next;
     assert(t.raw_length <= SK_CAPACITY && t.length <= t.raw_length);
     assert(t.length || !t.raw_length);
-    assert(t.literal <= SK_PLAIN && t.method == s.method && t.modern == s.modern);
+    assert(t.literal <= SK_RESTORED && t.method == s.method && t.modern == s.modern);
     unsigned i = nondet_u8();
     __CPROVER_assume(i < SK_CAPACITY);
     if (i < t.length) assert(unicode(t.text[i]));
     if (i < t.raw_length) assert(unicode(t.raw[i]));
     assert(result.action <= SK_EDIT_COMMIT);
+    /* Only Backspace after a restoration, or a restoration itself, replays. */
+    if (replayed && path != RESTORED_BACKSPACE) {
+        assert(!(flags & (SK_NO_SPELL | SK_NO_RESTORE)) && result.action == SK_EDIT);
+        assert(t.literal == SK_RESTORED || t.literal == SK_PLAIN);
+    }
     if (result.action != SK_EDIT) assert(!t.length);
     if (flags & (SK_NO_RESTORE | SK_NO_SPELL)) assert(result.action != SK_EDIT_COMMIT);
     const unsigned n = s.length;
@@ -149,8 +213,9 @@ int main(void)
                      (closed && (flags & SK_STRICT));
         assert(composed == !bypass);
         /* The DFA can subsequently replace the candidate with raw text. */
-        if (t.literal == SK_PLAIN && !(flags & SK_NO_RESTORE)) {
-            assert(!(flags & SK_NO_SPELL));
+        if (t.literal == SK_RESTORED ||
+            (t.literal == SK_PLAIN && !(flags & SK_NO_RESTORE))) {
+            assert(!(flags & (SK_NO_SPELL | SK_NO_RESTORE)));
             assert(t.length == t.raw_length);
             if (i < t.length) assert(t.text[i] == t.raw[i]);
         } else {
@@ -176,7 +241,8 @@ int main(void)
         int unchanged = s.length == s.raw_length;
         for (unsigned j = 0; j < s.length; ++j)
             if (s.text[j] != s.raw[j]) unchanged = 0;
-        if (s.literal == SK_EXPLICIT || (s.literal == SK_PLAIN && unchanged)) {
+        if (s.literal == SK_EXPLICIT ||
+            ((s.literal == SK_PLAIN || s.literal == SK_RESTORED) && unchanged)) {
             assert(result.action == SK_COMMIT && !t.literal);
             assert(!result.edit.erase_count && !result.edit.insert_count);
         } else {
@@ -185,6 +251,20 @@ int main(void)
             if (i < t.length) assert(t.text[i] == s.raw[i]);
         }
     }
-    if (s.length && k == SK_BACKSPACE) assert(t.length + 1 == s.length);
-    return 0;
+    if (s.length && path == RESTORED_BACKSPACE) {
+        assert(t.raw_length + 1 == s.raw_length);
+        if (i < t.raw_length) assert(t.raw[i] == s.raw[i]);
+        assert(t.literal == SK_COMPOSING || t.literal == SK_RESTORED);
+        if (t.literal == SK_RESTORED) {
+            assert(t.length == t.raw_length);
+            if (i < t.length) assert(t.text[i] == s.raw[i]);
+        }
+    } else if (s.length && k == SK_BACKSPACE) {
+        assert(t.length + 1 == s.length);
+        if (i < t.length) assert(t.raw[i] == t.text[i]);
+    }
 }
+
+void composing(void) { path = COMPOSING_WORD; check(); }
+void literal(void) { path = LITERAL_WORD; check(); }
+void backspace(void) { path = RESTORED_BACKSPACE; check(); }

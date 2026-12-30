@@ -116,7 +116,7 @@ static void escape(void)
     CHECK(replay(&e, SK_ESCAPE).action == SK_COMMIT);
 
     for (const char *p = "street"; *p; ++p) replay(&e, *p);
-    CHECK(e.state.literal == SK_PLAIN && e.used == 6);
+    CHECK(e.state.literal == SK_RESTORED && e.used == 6);
     CHECK(replay(&e, SK_ESCAPE).action == SK_COMMIT);
 
     for (const char *p = "basq"; *p; ++p) replay_rules(&e, *p, SK_NO_RESTORE);
@@ -133,12 +133,61 @@ static void escape(void)
     CHECK(e.screen[0] == 'w' && e.screen[1] == 'q');
 }
 
+static editor typed(uint8_t method, const char *keys)
+{
+    editor e = {0};
+    CHECK(sk_init(&e.state, method));
+    while (*keys) replay(&e, (uint8_t)*keys++);
+    return e;
+}
+
+static void restoration(void)
+{
+    static const struct { uint8_t method; const char *keys, *same; } cases[] = {
+        {SK_TELEX, "truowngfq\b", "truowngf"}, {SK_VNI, "truo7ng2q\b", "truo7ng2"},
+        {SK_TELEX, "khoongb\b", "khoong"}, {SK_TELEX, "tieengsd\bf", "tieengsf"},
+        {SK_TELEX, "tieengsd\bs", "tieengss"}, {SK_TELEX, "truowngfqx\b\b", "truowngf"},
+        {SK_TELEX, "truowngfqx\b", "truowngfq"}, {SK_TELEX, "street\b", "stree"},
+        {SK_TELEX, "f\btieengs", "tieengs"}, {SK_TELEX, "bq\bq\b\b", ""},
+    };
+    for (unsigned i = 0; i < sizeof cases / sizeof *cases; ++i) {
+        const editor a = typed(cases[i].method, cases[i].keys);
+        const editor b = typed(cases[i].method, cases[i].same);
+        CHECK(equal_state(&a.state, &b.state));
+    }
+    editor e = typed(SK_TELEX, "truowngfqx\b");
+    CHECK(e.state.literal == SK_RESTORED && e.used == 9);
+    CHECK(replay(&e, SK_ESCAPE).action == SK_COMMIT);
+
+    /* One Backspace rewrites the suffix from the first changed vowel. */
+    e = typed(SK_TELEX, "truowngfq");
+    sk_transition t = replay(&e, SK_BACKSPACE);
+    CHECK(t.edit.erase_count == 7 && t.edit.insert_count == 4 && t.edit.insert[0] == 0x1b0);
+
+    /* Deleting from a cancelled word rebases raw on display text. Retyping
+     * that text would bring the circumflex back, so stay literal. */
+    e = typed(SK_TELEX, "xooong\bgs");
+    CHECK(e.used == 5 && e.screen[2] == 0xf3 && !e.state.literal);
+    replay(&e, 'q');
+    CHECK(e.state.literal == SK_PLAIN);
+    replay(&e, SK_BACKSPACE);
+    CHECK(e.used == 6 && e.screen[1] == 'o' && e.screen[2] == 'o' && e.screen[5] == 's');
+
+    /* A full history can still be taken apart, one raw key at a time. */
+    e = typed(SK_TELEX, "truowngf");
+    while (e.state.raw_length < SK_CAPACITY) replay(&e, 'q');
+    while (e.state.raw_length > 9) CHECK(replay(&e, SK_BACKSPACE).next.literal == SK_RESTORED);
+    replay(&e, SK_BACKSPACE);
+    CHECK(e.used == 6 && e.screen[3] == 0x1edd && !e.state.literal);
+}
+
 int main(void)
 {
     invalid();
     boundaries();
     cancellation();
     escape();
+    restoration();
     const char keys[] = "aawweeeioousfrxjzddAIOUqugntmhpc0123456789aou\b\033 .,\n";
     uint32_t seed = 15987;
     for (unsigned mode = 0; mode < 4; ++mode) {

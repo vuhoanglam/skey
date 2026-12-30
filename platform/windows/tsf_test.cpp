@@ -396,6 +396,12 @@ static void run(const std::string &test) {
         DWORD value=1;
         CHECK(readDword(L"Macros",value)==ERROR_SUCCESS && value==0);
         CHECK(readDword(L"Preferences",value)==ERROR_SUCCESS && value==0xdeadbeef);
+        // One start reports a finished update, and only the one after it.
+        CHECK(takeExpectedUpdate().empty());
+        CHECK(expectUpdate(L"SKey v1.2.3") && takeExpectedUpdate()==L"SKey v1.2.3");
+        CHECK(takeExpectedUpdate().empty());
+        CHECK(saveDword(pending_update,1) && takeExpectedUpdate().empty());
+        CHECK(readDword(pending_update,value)==ERROR_FILE_NOT_FOUND);
     } else CHECK(false);
 }
 

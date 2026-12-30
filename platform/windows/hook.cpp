@@ -39,30 +39,6 @@ unsigned heldCtrlAlt(const BYTE *keys, WORD out[4], bool &hasAlt) {
     hasAlt=alt;
     return n;
 }
-
-BYTE activeModifiers(const BYTE *keys, UINT releasingVk) {
-    if (!keys) return 0;
-    BYTE mod=0;
-    const bool lShift=(keys[VK_LSHIFT]&0x80)!=0 && releasingVk!=VK_LSHIFT;
-    const bool rShift=(keys[VK_RSHIFT]&0x80)!=0 && releasingVk!=VK_RSHIFT;
-    const bool shift=lShift || rShift ||
-        (!(keys[VK_LSHIFT]&0x80) && !(keys[VK_RSHIFT]&0x80) && (keys[VK_SHIFT]&0x80)!=0 &&
-         releasingVk!=VK_SHIFT && releasingVk!=VK_LSHIFT && releasingVk!=VK_RSHIFT);
-    const bool lCtrl=(keys[VK_LCONTROL]&0x80)!=0 && releasingVk!=VK_LCONTROL;
-    const bool rCtrl=(keys[VK_RCONTROL]&0x80)!=0 && releasingVk!=VK_RCONTROL;
-    const bool ctrl=lCtrl || rCtrl ||
-        (!(keys[VK_LCONTROL]&0x80) && !(keys[VK_RCONTROL]&0x80) && (keys[VK_CONTROL]&0x80)!=0 &&
-         releasingVk!=VK_CONTROL && releasingVk!=VK_LCONTROL && releasingVk!=VK_RCONTROL);
-    const bool lAlt=(keys[VK_LMENU]&0x80)!=0 && releasingVk!=VK_LMENU;
-    const bool rAlt=(keys[VK_RMENU]&0x80)!=0 && releasingVk!=VK_RMENU;
-    const bool alt=lAlt || rAlt ||
-        (!(keys[VK_LMENU]&0x80) && !(keys[VK_RMENU]&0x80) && (keys[VK_MENU]&0x80)!=0 &&
-         releasingVk!=VK_MENU && releasingVk!=VK_LMENU && releasingVk!=VK_RMENU);
-    if (shift) mod|=HOTKEYF_SHIFT;
-    if (ctrl) mod|=HOTKEYF_CONTROL;
-    if (alt) mod|=HOTKEYF_ALT;
-    return mod;
-}
 }
 
 void HookBatch::key(WORD vk, bool up, WORD unit) {
@@ -146,10 +122,15 @@ bool HookEngine::plan(UINT vk, uint32_t scalar, const BYTE *keys, bool releasing
         for (unsigned i=0;i<edit.insert_count;++i)
             batch.pair(0,static_cast<WORD>(edit.insert[i]));
     }
-    if (relCount && !releasing) {
-        for (unsigned i=relCount;i>0;--i) batch.key(release[i-1],false);
-        if (hasAlt) batch.pair(altMaskVk);
+    // Press again what is still held, but not the key whose release brought us here.
+    bool altAgain=false;
+    for (unsigned i=relCount;i>0;--i) {
+        const WORD again=release[i-1];
+        if (releasing && modifier(again)==modifier(vk)) continue;
+        batch.key(again,false);
+        altAgain=altAgain || modifier(again)==HOTKEYF_ALT;
     }
+    if (altAgain) batch.pair(altMaskVk);
     if (body || out.word.action==SK_EDIT_COMMIT) batch.pair(static_cast<WORD>(vk));
     return true;
 }
@@ -158,7 +139,7 @@ bool HookEngine::dispatch(const KBDLLHOOKSTRUCT &event, const BYTE *keys, HKL la
                           decltype(&ToUnicodeEx) translate) {
     batch.count=0;
     toggled=false;
-    if (event.flags&LLKHF_INJECTED) {
+    if (foreignInput(event)) {
         if (event.dwExtraInfo!=hookTag && !(event.flags&LLKHF_UP) && !modifier(event.vkCode))
             reset();
         return false;
@@ -178,9 +159,8 @@ bool HookEngine::dispatch(const KBDLLHOOKSTRUCT &event, const BYTE *keys, HKL la
     WORD chord=0;
     uint32_t scalar=0;
     if (up) {
+        // The first release fires. Holding Ctrl and tapping Shift toggles every time.
         if (!(modifier(vk)&HIBYTE(armed))) return false;
-        // Wait until all modifiers of a modifier-only chord are released before firing.
-        if (activeModifiers(keys,vk)&HIBYTE(armed)) return false;
         chord=armed;
         armed=0;
     } else {
@@ -260,7 +240,7 @@ LRESULT CALLBACK mouse(int code, WPARAM message, LPARAM data) {
 LRESULT CALLBACK keyboard(int code, WPARAM message, LPARAM data) {
     if (code!=HC_ACTION) return CallNextHookEx(nullptr,code,message,data);
     const auto &event=*reinterpret_cast<const KBDLLHOOKSTRUCT *>(data);
-    if (event.flags&LLKHF_INJECTED) {
+    if (foreignInput(event)) {
         if (event.dwExtraInfo!=hookTag && !(event.flags&LLKHF_UP) && !modifier(event.vkCode))
             resetComposition();
         return CallNextHookEx(nullptr,code,message,data);
@@ -307,7 +287,8 @@ void refresh(const ForegroundApp &target) {
     auto prefs=Preferences::readForApp(app,target.path);
     DWORD pid=0;
     GetWindowThreadProcessId(foreground,&pid);
-    if (pid==GetCurrentProcessId() || app.empty()) prefs.excluded=true;
+    if (app.empty()) prefs.excluded=true;
+    else if (pid==GetCurrentProcessId()) composeInside(prefs,GetFocus());
     engine.focus(std::move(prefs),app,changedFocus);
     syncMouse();
     pending=false;

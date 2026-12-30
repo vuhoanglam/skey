@@ -3,8 +3,25 @@
 set -eu
 cd "$(dirname "$0")/.."
 
+run_cbmc() {
+    cbmc -Iinclude -Isrc "$@" --unwind 33 --unwinding-assertions \
+        --bounds-check --pointer-check --signed-overflow-check \
+        --unsigned-overflow-check --conversion-check \
+        --div-by-zero-check --undefined-shift-check --trace
+}
+
 check_cbmc() {
     cbmc --version
+    case "$1" in
+        session|rules)
+            for entry in composing literal backspace; do
+                echo "$1: $entry"
+                run_cbmc "src/$1.c" "verify/${1}_cbmc.c" --function "$entry"
+                [ "$1" = session ] ||
+                    run_cbmc -DSKEY_CUSTOM_RULES verify/session_cbmc.c --function "$entry"
+            done
+            return ;;
+    esac
     case "$1" in
         policy)
             # CBMC 6.11 rejects array : 0 in the two unrelated Swift getters.
@@ -17,11 +34,7 @@ check_cbmc() {
         phonology|tones) set -- "verify/${1}_cbmc.c" ;;
         *) set -- "src/$1.c" "verify/${1}_cbmc.c" ;;
     esac
-    cbmc -Iinclude -Isrc "$@" \
-        --function main --unwind 33 --unwinding-assertions \
-        --bounds-check --pointer-check --signed-overflow-check \
-        --unsigned-overflow-check --conversion-check \
-        --div-by-zero-check --undefined-shift-check --trace
+    run_cbmc "$@" --function main
 }
 
 check_lean() {

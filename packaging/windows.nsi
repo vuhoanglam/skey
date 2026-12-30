@@ -20,14 +20,11 @@ OutFile "${OUTPUT}"
 Name "SKey ${VERSION}"
 BrandingText "SKey"
 SetCompressor /SOLID lzma
-ShowInstDetails show
+; One window that fills its bar and closes. The updater passes /S and shows none.
+ShowInstDetails nevershow
+AutoCloseWindow true
 !define MUI_ICON "..\platform\shared\SKey.ico"
-!define MUI_WELCOMEPAGE_TITLE "SKey ${VERSION}"
-!define MUI_WELCOMEPAGE_TEXT "Cài đặt hoặc cập nhật SKey ${VERSION} cho Windows x64. Bộ cài sẽ tự đóng bản cũ và mở lại SKey ngay khi xong, không cần khởi động lại máy."
-!insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
-!define MUI_FINISHPAGE_TEXT "SKey sẽ tự mở sau khi cài đặt. Dùng biểu tượng V/E trong khay hệ thống để chỉnh cài đặt. Nếu dùng IME, hãy đăng nhập lại và thêm SKey vào danh sách bàn phím tiếng Việt của Windows."
-!insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "Vietnamese"
@@ -54,7 +51,7 @@ Section "Install"
   ${If} $0 != ""
   ${AndIf} $0 != "$INSTDIR\skey_tsf.dll"
     MessageBox MB_ICONSTOP "Đã có bộ gõ tại $0. Hãy gỡ phiên bản cài thủ công trước khi tiếp tục."
-    Abort
+    Goto failed
   ${EndIf}
   SetOutPath "$INSTDIR"
   ; Close any running SKey companion so the old binary can be deleted immediately.
@@ -105,7 +102,7 @@ Section "Install"
   metadataError:
   MessageBox MB_ICONEXCLAMATION "Đã cài bộ gõ nhưng Windows không tạo được đầy đủ lối tắt hoặc thông tin gỡ cài đặt. Có thể chạy trực tiếp $INSTDIR\Uninstall.exe để gỡ."
   SetErrorLevel 2
-  Goto done
+  Goto launch
   undoDll:
   ${If} $0 == ""
     Delete "$INSTDIR\Uninstall.exe"
@@ -121,7 +118,10 @@ Section "Install"
   Delete "$INSTDIR\SKey.next"
   Delete "$INSTDIR\tsf.next"
   MessageBox MB_ICONSTOP "Không thể cài bộ gõ. Hãy đóng các ứng dụng đang dùng SKey và thử lại sau khi đăng nhập lại."
-  Abort
+  failed:
+  SetErrorLevel 2
+  ; The version that was running has been closed. Bring it back.
+  IfFileExists "$INSTDIR\SKey.exe" launch done
   launch:
   ; Ask the desktop shell to launch SKey outside the elevated installer.
   Exec '"$WINDIR\explorer.exe" "$INSTDIR\SKey.exe"'

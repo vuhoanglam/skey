@@ -50,6 +50,17 @@ def cases(mode):
         ('baws', 'ba81', 'bắ'), ('ddoongj', 'd9o6ng5', 'động'),
         ('dduowcj', 'd9uo7c5', 'được'), ('ruwowuj', 'ru7o7u5', 'rượu'),
         ('asf', 'a12', 'à'), ('asz', 'a10', 'a'), ('as\b', 'a1\b', ''),
+        ('truowngfq\b', 'truo7ng2q\b', 'trường'), ('khoongb\b', 'kho6ngb\b', 'không'),
+        ('tieengsd\bf', 'tie6ng1d\b2', 'tiềng'), ('TIEENGSD\b', 'TIE6NG1D\b', 'TIẾNG'),
+        ('truowngfqx\b\b', 'truo7ng2qx\b\b', 'trường'),
+        ('truowngfqx\b', 'truo7ng2qx\b', ('truowngfq', 'truo7ng2q')[mode]),
+        # Deleting first leaves composed letters in the keystroke history.
+        ('tieen\bnsq\b', 'tie6n\bn1q\b', 'tiến'), ('truowngf\bq\bg', 'truo7ng2\bq\bg', 'trường'),
+        ('xooong\bgsq\b', 'xoong\bg1q\b', ('xoongs', 'xoóng')[mode]),
+        ('muasn\b', 'mua1n\b', 'múa'), ('chieesnf\b\bs', 'chie61n2\b\b1', 'chí'),
+        ('toansg\b\b', 'toan1g\b\b', 'tóa'), ('TOASN\bN', 'TOA1N\bN', 'TOÁN'),
+        ('quyst\b', 'quy1t\b', 'quý'), ('giasp\b', 'gia1p\b', 'giá'),
+        ('uoosng\b\b', 'uo61ng\b\b', 'uố'), ('tieengs\x1b\b', 'tie6ng1\x1b\b', ('tieeng', 'tie6ng')[mode]),
         ('aasn\b\x1b', 'a61n\b\x1b', 'ấ'), ('as\bb', 'a1\bb', 'b'),
         ('as🚀dd', 'a1🚀d9', 'á🚀đ'), ('b'*32 + 'as', 'b'*32 + 'as', 'b'*32 + 'as'),
         ('\tAAS\r', '\tA61\r', '\tẤ\r')]
@@ -81,10 +92,13 @@ def cases(mode):
                     ('mono theme sense', 'môn thêm sến'), ('mono\x1b', 'mono'),
                     ('iaw','iaw'),('niaw','niaw'),('beaw','beaw'),
                     ('iaw\b','ia'), ('iaw\bs','ía'), ('ddd','d'),('aaa','aa'),
+                    ('aaaxq\b\b','aa'),('aaax\bq\b','aa'),('assx\bk\b','as'),
+                    ('dddo\bq\b','d'),('wwe\bq\b','w'),('text\b','tẽ'),('tieengsd\bs','tiêngs'),
                     ('ass','as'),('tieesng','tiếng'), ('dduwowngf','đường'),
                     ('giuwax','giữa'), ('vieetj\x1b','vieetj'), ('as\x1bs','ass')]
     else:
         yield from [('123456789','123456789'),('d9a8ng5','đặng'),('tie6ng1','tiếng'),
+                    ('a66x\bq\b','a6'),('a11x\bk\b','a1'),('d99o\bq\b','d9'),
                     ('Vie65t\x1b','Vie65t'),('A11','A1')]
 
 def orthography(mode, modern):

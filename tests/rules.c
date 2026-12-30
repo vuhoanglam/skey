@@ -21,9 +21,24 @@ static void rejected(void)
     CHECK(!memcmp(saved, &t, sizeof t));
 }
 
+/* Every short continuation. replay_rules checks each step, in particular
+ * that Backspace takes back a restoring key even after raw was rebased. */
+static void explore(const editor *e, const char *keys, uint8_t flags, unsigned depth, unsigned *seen)
+{
+    for (const char *p = keys; *p; ++p) {
+        editor next = *e;
+        replay_rules(&next, (uint8_t)*p, flags);
+        if (e->state.literal == SK_RESTORED && !next.state.literal && next.used) ++seen[next.rebased];
+        if (!e->state.literal && !(flags & SK_NO_RESTORE) &&
+            next.state.literal == SK_PLAIN) ++seen[2];
+        if (depth > 1) explore(&next, keys, flags, depth - 1, seen);
+    }
+}
+
 int main(void)
 {
     rejected();
+    unsigned seen[3] = {0};
     const char keys[] = "aowwWWFJwzeeioufjsrdxzsfnmthpcao0123456789\b\033 ,";
     uint32_t seed = 124;
     unsigned cases = 0;
@@ -46,11 +61,21 @@ int main(void)
                 seed ^= seed << 5;
                 replay_rules(&e, (uint8_t)keys[seed % (sizeof keys - 1)], flags);
             }
+            const int vni = e.state.method == SK_VNI;
+            const char *starts[] = {"", vni ? "tuo7n\b" : "tuown\b", vni ? "xoong\b" : "xooong\b"};
+            for (unsigned i = 0; i < 3; ++i) {
+                CHECK(sk_init_options(&e.state, (uint8_t)(mode & 1), (uint8_t)(mode >> 1)));
+                e.used = 0;
+                for (const char *p = starts[i]; *p; ++p) replay_rules(&e, (uint8_t)*p, flags);
+                explore(&e, vni ? "aodgq169\b" : "aodgqsw\b", flags, 4, seen);
+            }
             ++cases;
         }
     }
     CHECK(cases == 128);
-    printf("%u valid mode/style/policy combinations, %u transitions passed\n",
-           cases, cases * 16384);
+    CHECK(seen[0] && seen[1] && seen[2]); /* fresh, rebased and unfaithful history */
+    printf("%u valid mode/style/policy combinations, %u transitions passed\n"
+           "%u restorations undone, %u after rebasing, %u kept literal\n",
+           cases, cases * 16384, seen[0], seen[1], seen[2]);
     return 0;
 }

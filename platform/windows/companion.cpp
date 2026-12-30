@@ -194,7 +194,7 @@ struct App {
     std::shared_ptr<UpdateJob> checking;
 
     const wchar_t *updateProgress() const {
-        return checking->action==UpdateAction::Install?L"Đang tải…":L"Đang kiểm tra…";
+        return checking->action==UpdateAction::Install?L"Đang cập nhật…":L"Đang kiểm tra…";
     }
     void updateIndicators() {
         ShowWindow(child[UpdateButton],available.version.empty()?SW_HIDE:SW_SHOWNA);
@@ -240,13 +240,10 @@ struct App {
         if (job->action!=UpdateAction::Background) dismissFlyout();
         if (job->action==UpdateAction::Install) {
             updateIndicators();
-            if (!job->installer.ready()) {
-                job.reset();
-                warn(win,L"Không tải được bộ cài hoặc mã SHA-256 không khớp.");
-            } else if (ask(win,L"Đã tải và xác thực "+release.label()+L". Cài đặt ngay?",L"Cài đặt")) {
-                if (job->installer.launch(win)) DestroyWindow(win); // WM_DESTROY stops the hook
-                else warn(win,L"Không mở được bộ cài.");
-            }
+            if (job->launched==ERROR_SUCCESS) DestroyWindow(win); // WM_DESTROY stops the hook
+            else if (job->launched!=ERROR_CANCELLED)
+                warn(win,job->installer.ready()?L"Không mở được bộ cài.":
+                                                L"Không tải được bộ cài hoặc mã SHA-256 không khớp.");
             return;
         }
         const bool background=job->action==UpdateAction::Background;
@@ -265,10 +262,10 @@ struct App {
             inform(win,L"Bạn đang dùng bản mới nhất.");
             return;
         }
-        std::wstring prompt=release.installable() ? L"Đã có "+release.label()+L". Tải và cài đặt?" :
+        std::wstring prompt=release.installable() ? L"Đã có "+release.label()+L". Cập nhật ngay?" :
             release.status==UpdateStatus::NewVersion ? L"Đã có bản mới. Mở GitHub để tải bản cập nhật?" :
             L"Chưa kiểm tra được phiên bản. Mở trang phát hành trên GitHub?";
-        if (ask(win,prompt,release.installable()?L"Cài đặt":L"Mở GitHub")) {
+        if (ask(win,prompt,release.installable()?L"Cập nhật":L"Mở GitHub")) {
             if (release.installable()) startUpdate(UpdateAction::Install);
             else ShellExecuteW(win,L"open",releases_url,nullptr,nullptr,SW_SHOWNORMAL);
         }
@@ -1573,6 +1570,11 @@ bool App::checkPanels() {
         }
         if (d.macroPage()) {
             if (!(GetWindowLongW(GetDlgItem(w,I_VALUE),GWL_STYLE)&ES_MULTILINE)) ok=false;
+            // Vietnamese goes into the text of a macro, never into its name.
+            Preferences body=prefs,name=prefs;
+            composeInside(body,GetDlgItem(w,I_VALUE));
+            composeInside(name,GetDlgItem(w,I_NAME));
+            if (body.excluded || body.toggleKey || body.tracksMacros() || !name.excluded) ok=false;
         } else {
             if (!late) SendDlgItemMessageW(w,I_RULE+ForceE,BM_CLICK,0,0);
             if (d.choice!=ForceE) ok=false;
@@ -1998,7 +2000,7 @@ bool App::checkWindow() {
 
 int run(HINSTANCE instance,int display,const std::wstring &command) {
     const bool testing=command==L"--self-test" || command==L"--test";
-    const bool trayOnly=command==L"--tray" || command.rfind(L"--tray --handoff=",0)==0;
+    bool trayOnly=command==L"--tray" || command.rfind(L"--tray --handoff=",0)==0;
     if (!testing) {
         HWND opened=FindWindowW(companion_class,nullptr);
         // ShellExecuteEx can start the elevated process before returning to
@@ -2020,6 +2022,8 @@ int run(HINSTANCE instance,int display,const std::wstring &command) {
             return 0;
         }
     }
+    const auto expected=testing?std::wstring{}:takeExpectedUpdate();
+    if (!expected.empty()) trayOnly=true;
     App app;
     app.instance=instance;
     app.testing=testing;
@@ -2054,6 +2058,7 @@ int run(HINSTANCE instance,int display,const std::wstring &command) {
         SendMessageW(wnd,WM_CHANGEUISTATE,MAKEWPARAM(UIS_SET,UISF_HIDEFOCUS),0);
         SetFocus(app.first());
     } else trimMemory();
+    if (expected==L"SKey v"+std::wstring(version)) app.tray.balloon(wnd,expected,L"Đã cập nhật xong.");
     MSG msg{};
     WORD modifierChord=0;
     while (GetMessageW(&msg,nullptr,0,0)>0) {
@@ -2075,8 +2080,7 @@ int run(HINSTANCE instance,int display,const std::wstring &command) {
             continue;
         }
         if (msg.message==WM_KEYUP || msg.message==WM_SYSKEYUP) {
-            if ((modifier(msg.wParam)&HIBYTE(modifierChord)) &&
-                !(pressedModifiers()&HIBYTE(modifierChord))) {
+            if (modifier(msg.wParam)&HIBYTE(modifierChord)) {
                 if (modifierChord==app.prefs.toggleKey) app.click(app.prefs.enabled?TypeEnglish:TypeVietnamese);
                 else if (app.page==PreviewPage && app.state.length && app.prefs.escape &&
                          modifierChord==app.prefs.restoreKey)

@@ -22,6 +22,9 @@ cases = [
     ('--no-spell --no-restore', 'banha cacha benge banah tomorrow monsoon ddtd tienessas',
      'banha cacha benge banah tomorrow monsoon đtd tiênsas'),
     ('--no-spell --no-restore', 'khoong\x08sb doong\x08db mans\x08anb fongo', 'khốnb đônb mấnb fông'),
+    ('--no-spell --no-restore', 'baosc\b caos basoc\b laisc\b', 'báo cáo báo lái'),
+    ('--modern', 'hoasn\b muasn\b thuyrn\b', 'hoá múa thuỷ'),
+    ('--vni --no-spell --no-restore', 'bao1c\b chia1n\b', 'báo chía'),
     ('--fjwz', 'fongo fataj zongo foong\x08sg fanag wana', 'fông fật zông fống fâng wân'),
     ('--no-restore', 'ddc ddkm dvd', 'đc đkm dvd'),
     ('--strict', 'ddang dadng doongdf ddofng', 'đang đang doongdf đòng'),
@@ -38,6 +41,12 @@ cases = [
     ('--no-restore --strict', 'basn basn\x1b', 'bán basn'),
     ('--simple2', 'tws\buw tws\x1b', 'tư tws'),
     ('--simple1 --no-spell', 'b' * 32 + 's as', 'b' * 32 + 's á'),
+    ('--no-restore', 'truowngfq\b', 'trường'),
+    ('--vni --no-restore', 'truo7ng2q\b', 'trường'),
+    ('--modern', 'hoafq\b thuyrq\bf', 'hoà thuỳ'),
+    ('--strict', 'tieesngq\b bansq\b basnq\b', 'tiếng bans bán'),
+    ('--simple1', 'tws\b\b twq\b thuowngfq\b', 't tw thường'),
+    ('--fjwz', 'fasq\b wasq\b', 'fá wá'),
     ('--vni --no-restore', 'ba2c, ba2c1', 'bàc, bác'),
 ]
 for flags, raw, expected in cases:

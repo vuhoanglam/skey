@@ -335,3 +335,10 @@ void sk_compose(sk_state *s, uint32_t key)
         if (old) place_tone(p, extended, n+1, old, s->modern);
     }
 }
+
+void sk_retone(sk_state *s)
+{
+    const nucleus v = find_nucleus(s->text, s->length);
+    const unsigned tone = v.end ? current_tone(s->text, v) : 0;
+    if (tone) place_tone(s->text, v, s->length, tone, s->modern);
+}

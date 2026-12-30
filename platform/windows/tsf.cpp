@@ -150,7 +150,7 @@ class Service final : public ITfTextInputProcessorEx, public ITfCompositionSink,
     Preferences settings_;
     std::wstring app_;
     HWND companion_=nullptr;
-    bool isCompanion_ = false, initialized_ = false;
+    bool initialized_ = false;
     sk_state state_{};
     sk_macro macro_{};
     Ref<ITfRange> committed_;
@@ -218,7 +218,7 @@ class Service final : public ITfTextInputProcessorEx, public ITfCompositionSink,
         try {
             const auto focus=GetFocus();
             wchar_t cls[64]{};
-            isCompanion_=GetClassNameW(GetAncestor(focus,GA_ROOTOWNER),cls,64) &&
+            const bool companion=GetClassNameW(GetAncestor(focus,GA_ROOTOWNER),cls,64) &&
                          !lstrcmpW(cls,companion_class);
             std::wstring path=processPath(focus);
             if (path.empty()) {
@@ -228,11 +228,12 @@ class Service final : public ITfTextInputProcessorEx, public ITfCompositionSink,
             }
             auto app=baseName(path);
             // Preserve a local toggle when this sandbox cannot write HKCU.
-            if (app!=app_ || !initialized_ || settings_.version!=revision()) {
+            if (app!=app_ || !initialized_ || companion || settings_.version!=revision()) {
                 settings_=Preferences::readForApp(app,path);
                 app_=std::move(app);
                 initialized_=true;
             }
+            if (companion) composeInside(settings_,focus);
             sk_init_options(&state_,settings_.coreMethod(),settings_.modern);
             companion_=FindWindowW(companion_class,nullptr);
             if (companion_) PostMessageW(companion_,tray_changed,0,0);
@@ -249,7 +250,7 @@ class Service final : public ITfTextInputProcessorEx, public ITfCompositionSink,
             if (context_.p || armed_!=Command::None) reset();
             return false;
         }
-        return !isCompanion_ && !settings_.excluded &&
+        return !settings_.excluded &&
                settings_.backend==InputBackend::TSF &&
                static_cast<ULONG_PTR>(GetMessageExtraInfo())!=hookTag;
     }
