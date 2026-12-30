@@ -17,7 +17,7 @@ ctest --test-dir build/native -C Release --output-on-failure
 ./packaging/windows.ps1
 ```
 
-Chuyển sang bàn phím khác, thoát SKey từ khay và đóng các ứng dụng đang dùng bộ gõ. Nếu từng đăng ký DLL thủ công ở thư mục khác, [hủy đăng ký DLL cũ](../platform/windows/README.md) trước. Trình cài đặt yêu cầu quyền quản trị, cài ứng dụng và DLL TSF trong Program Files, thêm lối tắt Start và mục gỡ cài đặt. Nếu dùng TSF, sau lần cài đầu hãy đăng nhập lại rồi thêm SKey vào bàn phím tiếng Việt. Khi cập nhật có thể cần khởi động lại để các ứng dụng nạp DLL mới.
+Chuyển sang bàn phím khác, thoát SKey từ khay và đóng các ứng dụng đang dùng bộ gõ. Nếu từng đăng ký DLL thủ công ở thư mục khác, [hủy đăng ký DLL cũ](../platform/windows/README.md) trước. Trình cài đặt yêu cầu quyền quản trị, không có trang nào phải bấm, tự đóng rồi mở SKey khi xong. SKey tự cập nhật bằng cách chạy nó với `/S`, khi đó không hiện cửa sổ nào ngoài thông báo lỗi. Nếu hỏng giữa chừng, bản cũ được trả lại và mở lại. Trình cài đặt cài ứng dụng và DLL TSF trong Program Files, thêm lối tắt Start và mục gỡ cài đặt. Nếu dùng TSF, sau lần cài đầu hãy đăng nhập lại rồi thêm SKey vào bàn phím tiếng Việt. Khi cập nhật có thể cần khởi động lại để các ứng dụng nạp DLL mới.
 
 **Chọn một chế độ nhập** trong `SKey.exe`:
 
@@ -43,4 +43,4 @@ Bản phát hành macOS được ký bằng **Developer ID Application** và **D
 
 ## Kiểm tra phiên bản
 
-Trên macOS, chọn **Kiểm tra cập nhật…** trên thanh menu. Trên Windows, chọn mục cập nhật trong menu **…**. Ứng dụng kiểm tra bản phát hành ổn định công khai của [vuhoanglam/skey](https://github.com/vuhoanglam/skey/releases). Mặc định SKey kiểm tra hằng ngày; tắt **Tự động kiểm tra cập nhật** trong cài đặt nếu muốn. Chọn bản mới để tải và xác thực bộ cài trước khi xác nhận cài đặt. Nếu thiếu bộ cài hoặc SHA256SUMS.txt, dùng trang Releases. Chỉ push lên main chưa tạo phiên bản trong Releases.
+Trên macOS, chọn **Kiểm tra cập nhật…** trên thanh menu. Trên Windows, chọn mục cập nhật trong menu **…**. Ứng dụng kiểm tra bản phát hành ổn định công khai của [vuhoanglam/skey](https://github.com/vuhoanglam/skey/releases). Mặc định SKey kiểm tra hằng ngày; tắt **Tự động kiểm tra cập nhật** trong cài đặt nếu muốn. Chọn bản mới để SKey tải, xác thực rồi cài. Nếu thiếu bộ cài hoặc SHA256SUMS.txt, dùng trang Releases. Chỉ push lên main chưa tạo phiên bản trong Releases.

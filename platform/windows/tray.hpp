@@ -99,22 +99,24 @@ struct Tray {
         }
         if (data.hIcon) DestroyIcon(data.hIcon);
     }
-    void notifyUpdate(HWND w,const ReleaseInfo &release) const {
-        if (!installed) return;
-        auto label=release.label();
-        wchar_t last[64]{};
-        DWORD size=sizeof(last);
-        if (RegGetValueW(HKEY_CURRENT_USER,settings_key,L"LastUpdateNotice",RRF_RT_REG_SZ,
-                         nullptr,last,&size)==ERROR_SUCCESS && label==last) return;
+    bool balloon(HWND w,const std::wstring &title,const wchar_t *text) const {
         NOTIFYICONDATAW data{};
         data.cbSize=sizeof(data);
         data.hWnd=w;
         data.uID=1;
         data.uFlags=NIF_INFO;
         data.dwInfoFlags=NIIF_INFO|NIIF_RESPECT_QUIET_TIME;
-        lstrcpynW(data.szInfoTitle,label.c_str(),64);
-        lstrcpynW(data.szInfo,L"Đã có phiên bản mới. Nhấn để cập nhật.",256);
-        if (Shell_NotifyIconW(NIM_MODIFY,&data))
+        lstrcpynW(data.szInfoTitle,title.c_str(),64);
+        lstrcpynW(data.szInfo,text,256);
+        return installed && Shell_NotifyIconW(NIM_MODIFY,&data);
+    }
+    void notifyUpdate(HWND w,const ReleaseInfo &release) const {
+        auto label=release.label();
+        wchar_t last[64]{};
+        DWORD size=sizeof(last);
+        if (RegGetValueW(HKEY_CURRENT_USER,settings_key,L"LastUpdateNotice",RRF_RT_REG_SZ,
+                         nullptr,last,&size)==ERROR_SUCCESS && label==last) return;
+        if (balloon(w,label,L"Đã có phiên bản mới. Nhấn để cập nhật."))
             RegSetKeyValueW(HKEY_CURRENT_USER,settings_key,L"LastUpdateNotice",REG_SZ,
                             label.c_str(),static_cast<DWORD>((label.size()+1)*sizeof(wchar_t)));
     }

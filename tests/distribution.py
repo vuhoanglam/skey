@@ -95,5 +95,5 @@ require('CreateShortcut', before)
 require('WriteRegStr HKLM "${ARP}" "UninstallString"', before)
 require('metadataError:', failure)
 if commands[-3:] != ['launch:', launch, 'done:']:
-    raise ValueError('Expected Explorer to launch SKey only on success')
+    raise ValueError('Expected Explorer to launch SKey last')
 print(f'Version {version} and TSF class {guid} match packaging')

@@ -54,7 +54,7 @@ Each account stores global flags and shortcut chords in DWORD values `Preference
 
 The TSF service refreshes its snapshot on activation, foreground focus and document focus. Refocus the target after changing settings in the panel. Normal letter and tone keys do not read the registry. Explicit V/E shortcut changes persist the toggle. TSF skips companion-owned controls. Use `-DSKEY_TSF_VNI=ON` to default both binaries to VNI when no saved preference exists.
 
-**Cập nhật & Giới thiệu → Tự động kiểm tra cập nhật** is on by default. The companion checks GitHub Releases about 15 seconds after startup and daily, and remembers the last tray notice in `LastUpdateNotice`. Choose **Cập nhật** in the window or the new version in the tray panel to download the x64 installer. SKey verifies SHA-256 with CNG and holds the file read-only through confirmation and UAC launch. It then stops the hook and exits.
+**Cập nhật & Giới thiệu → Tự động kiểm tra cập nhật** is on by default. The companion checks GitHub Releases about 15 seconds after startup and daily, and remembers the last tray notice in `LastUpdateNotice`. Choose **Cập nhật** in the window or the new version in the tray panel to download the x64 installer. SKey verifies SHA-256 with CNG, holds the file read-only through the UAC prompt and runs it with `/S`. It then stops the hook and exits. The installer shows no page, restores the old files if anything fails and starts SKey again in the tray. `PendingUpdate` tells that instance to report the finished update.
 
 **Kiểm tra…** on the same page also works with automatic checking off. When assets are unavailable, use the fixed [releases page](https://github.com/vuhoanglam/skey/releases).
 

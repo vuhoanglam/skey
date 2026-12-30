@@ -2,6 +2,7 @@
 #include <windows.h>
 #include <winhttp.h>
 #include <shellapi.h>
+#include "settings.hpp"
 #include "formats.hpp"
 #include <string>
 #include <memory>
@@ -353,18 +354,22 @@ public:
                verifyInstaller(locked,expected);
         return verified;
     }
-    bool launch(HWND w) {
-        if (!verified) return false;
+    // Only the UAC prompt is left to answer. It blinks in the taskbar unless
+    // the window that asked is in front.
+    DWORD launch(HWND w) {
+        if (!verified) return ERROR_INVALID_STATE;
+        SetForegroundWindow(w);
         SHELLEXECUTEINFOW exec{};
         exec.cbSize=sizeof(exec);
         exec.fMask=SEE_MASK_NOASYNC|SEE_MASK_FLAG_NO_UI;
         exec.hwnd=w;
         exec.lpVerb=L"runas";
         exec.lpFile=path.c_str();
+        exec.lpParameters=L"/S";
         exec.nShow=SW_SHOWNORMAL;
-        if (!ShellExecuteExW(&exec)) return false;
+        if (!ShellExecuteExW(&exec)) return GetLastError();
         owned=false;
-        return true;
+        return ERROR_SUCCESS;
     }
 };
 
@@ -374,11 +379,17 @@ struct UpdateJob {
     UpdateAction action;
     ReleaseInfo release;
     Installer installer;
+    DWORD launched=ERROR_INVALID_STATE;
     std::atomic<bool> done{false};
     void run(const std::wstring &exe) {
         try {
-            if (action==UpdateAction::Install) installer.fetch(release);
-            else release=checkInChild(exe);
+            // Launch here, not on the thread of the keyboard hook: Windows waits
+            // for that one on every key while the UAC prompt is open.
+            if (action!=UpdateAction::Install) release=checkInChild(exe);
+            else if (installer.fetch(release) && expectUpdate(release.label())) {
+                launched=installer.launch(window);
+                if (launched!=ERROR_SUCCESS) takeExpectedUpdate();
+            }
         } catch (...) { /* Report unavailable or unverified. */ }
         done=true;
         PostMessageW(window,update_result,0,0);

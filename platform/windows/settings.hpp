@@ -11,6 +11,21 @@
 namespace sk_win {
 inline constexpr wchar_t companion_class[] = L"SKey.Settings";
 inline constexpr wchar_t settings_key[] = L"Software\\SKey";
+
+// The installer replaces the running SKey and starts the new one without
+// arguments. This tells that instance it came from an update.
+inline constexpr wchar_t pending_update[] = L"PendingUpdate";
+inline bool expectUpdate(const std::wstring &label) {
+    return RegSetKeyValueW(HKEY_CURRENT_USER,settings_key,pending_update,REG_SZ,label.c_str(),
+                           static_cast<DWORD>((label.size()+1)*sizeof(wchar_t)))==ERROR_SUCCESS;
+}
+inline std::wstring takeExpectedUpdate() {
+    wchar_t label[64]{};
+    DWORD size=sizeof(label);
+    const auto read=RegGetValueW(HKEY_CURRENT_USER,settings_key,pending_update,RRF_RT_REG_SZ,nullptr,label,&size);
+    if (read!=ERROR_FILE_NOT_FOUND) RegDeleteKeyValueW(HKEY_CURRENT_USER,settings_key,pending_update);
+    return read==ERROR_SUCCESS?label:L"";
+}
 inline constexpr wchar_t profiles_key[] = L"Software\\SKey\\Apps";
 enum class InputBackend : DWORD { TSF, Hook };
 // A sandbox may see a private (empty) HKCU view. The companion also
