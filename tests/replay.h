@@ -73,7 +73,14 @@ static sk_transition replay_rules(editor *e, uint32_t key, uint8_t rules)
             }
         } else if (key == SK_BACKSPACE) {
             CHECK(e->used + 1 == before.length);
-            CHECK(!memcmp(e->screen, before.text, e->used * sizeof(uint32_t)));
+            /* Only a tone may move: off one vowel and onto another. */
+            unsigned moved = 0;
+            for (unsigned i = 0; i < e->used; ++i)
+                if (e->screen[i] != before.text[i]) {
+                    CHECK(e->screen[i] >= 128 || before.text[i] >= 128);
+                    ++moved;
+                }
+            CHECK(!moved || (moved == 2 && before.literal != SK_EXPLICIT));
             e->rebased = e->used != 0;
         } else if (key != SK_ESCAPE && t.action == SK_EDIT && !before.literal) {
             if (!before.length) e->rebased = 0;

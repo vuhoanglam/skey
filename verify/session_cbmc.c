@@ -23,7 +23,7 @@ extern _Bool nondet_bool(void);
 static sk_state initial, candidate;
 static sk_transition result;
 static _Bool prefix_ok, final_ok;
-static _Bool composed, checked_prefix, checked_final, edited, targeted_raw, replayed;
+static _Bool composed, checked_prefix, checked_final, edited, targeted_raw, replayed, retoned;
 
 /* An arbitrary deterministic composer. Row k is the word it makes of the
  * first k raw keys, whether the last one cancelled and what the DFA says. */
@@ -103,6 +103,20 @@ void sk_compose(sk_state *s, uint32_t key)
         s->text[i] = fold.text[k * SK_CAPACITY + i];
         __CPROVER_assume(i >= n || unicode(s->text[i]));
     }
+}
+
+/* Any other word of the same length. compose_cbmc checks the letters. */
+void sk_retone(sk_state *s)
+{
+    assert(!retoned && s == &result.next && s->literal == SK_COMPOSING);
+    assert(s->length + 1 == initial.length);
+    retoned = 1;
+    for (unsigned i = 0; i < SK_CAPACITY; ++i) {
+        assert(i >= s->length || s->text[i] == initial.text[i]);
+        s->text[i] = nondet_u32();
+        __CPROVER_assume(i >= s->length || unicode(s->text[i]));
+    }
+    candidate = *s;
 }
 
 /* Independent answers, including combinations a real lexicon could rule out. */
@@ -288,7 +302,11 @@ static void check(void)
             assert(!whole || j != n || equals_fold(p->text, p->length, j));
     } else if (k == SK_BACKSPACE) {
         assert(p->length + 1 == s.length && p->raw_length == p->length);
-        if (i < p->length) assert(p->text[i] == s.text[i] && p->raw[i] == s.text[i]);
+        assert(retoned == !p->literal);
+        if (i < p->length) {
+            assert(p->text[i] == (retoned ? candidate.text[i] : s.text[i]));
+            assert(p->raw[i] == p->text[i]);
+        }
         assert(p->literal == (p->length && s.literal == SK_EXPLICIT ?
                               SK_EXPLICIT : SK_COMPOSING));
     } else if (k == SK_ESCAPE) {

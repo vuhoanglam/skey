@@ -57,5 +57,6 @@ Quy trình này cho kết quả 18 mục Qed và 24 mục Z3. Có thể gọi `.
 - `check_horns`, `check_transfer`, `check_double_o`: các bước cụ thể hoàn chỉnh ươ khi thêm âm cuối hoặc i/u, chuyển cả năm thanh từ qu/gi sang a và duy trì khả năng ghép sau o thứ ba trong `xooong` và `cooocs`.
 - `check_late_hat`: chữ a, e, o gõ lại sau n hoặc t (`khongo`, `mataj`), với cả sáu thanh. Mũ chỉ được đặt khi ra âm tiết hợp lệ. Chữ kế tiếp giữ mũ nếu còn ghép được, nếu không thì trả lại các phím đã gõ. Điểm vào này dùng bảng vần thật của `src/phonology.c`.
 - `check_foreign`: mũ trễ và thanh theo cả hai thứ tự rồi nhấn lặp phím cuối (`monsoo`, `tomorr`).
+- `check_retone`: các vần ao, ua, ia, oa và âm đầu qu sau khi xóa phụ âm cuối, sáu thanh, hai kiểu dấu. Thanh về đúng chỗ của vần mở, các chữ giữ nguyên.
 
 Đây không phải chứng minh `sk_compose` trên mọi chuỗi Unicode dài 2–7 hoặc mọi phiên 32 phím. Trừ `check_late_hat`, mọi điểm vào nhận câu trả lời tùy ý từ bộ lọc âm tiết, nên kết quả không phụ thuộc vào bảng vần. Kiểm tra giới hạn và tính hợp lệ của Unicode không xác nhận toàn bộ chính tả.

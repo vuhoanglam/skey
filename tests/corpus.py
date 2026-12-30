@@ -57,6 +57,10 @@ def cases(mode):
         # Deleting first leaves composed letters in the keystroke history.
         ('tieen\bnsq\b', 'tie6n\bn1q\b', 'tiến'), ('truowngf\bq\bg', 'truo7ng2\bq\bg', 'trường'),
         ('xooong\bgsq\b', 'xoong\bg1q\b', ('xoongs', 'xoóng')[mode]),
+        ('muasn\b', 'mua1n\b', 'múa'), ('chieesnf\b\bs', 'chie61n2\b\b1', 'chí'),
+        ('toansg\b\b', 'toan1g\b\b', 'tóa'), ('TOASN\bN', 'TOA1N\bN', 'TOÁN'),
+        ('quyst\b', 'quy1t\b', 'quý'), ('giasp\b', 'gia1p\b', 'giá'),
+        ('uoosng\b\b', 'uo61ng\b\b', 'uố'), ('tieengs\x1b\b', 'tie6ng1\x1b\b', ('tieeng', 'tie6ng')[mode]),
         ('aasn\b\x1b', 'a61n\b\x1b', 'ấ'), ('as\bb', 'a1\bb', 'b'),
         ('as🚀dd', 'a1🚀d9', 'á🚀đ'), ('b'*32 + 'as', 'b'*32 + 'as', 'b'*32 + 'as'),
         ('\tAAS\r', '\tA61\r', '\tẤ\r')]

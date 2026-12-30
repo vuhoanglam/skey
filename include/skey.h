@@ -48,7 +48,8 @@ int sk_init_options(sk_state *state, uint8_t method, uint8_t modern);
  * pass the original key exactly once. next is the new empty session.
  * SK_PASS: pass the key, no composition edit. Adopt next for ALL actions after
  * success. On stale focus or failed delivery, discard the plan and reset.
- * Backspace removes one displayed scalar. After an automatic restoration it
+ * Backspace removes one displayed scalar and puts the tone where the rest of
+ * the word carries it, so baóc becomes báo. After an automatic restoration it
  * removes the last raw key instead and recomposes the rest, so the edit can
  * replace several scalars. Escape restores literal keys. In explicit mode,
  * or in plain or restored mode already showing raw, Escape returns

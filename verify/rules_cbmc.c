@@ -5,6 +5,7 @@
 #include "edit.h"
 #include "phonology.h"
 #include <assert.h>
+#include <stddef.h>
 
 extern uint8_t nondet_u8(void);
 extern uint32_t nondet_u32(void);
@@ -12,7 +13,7 @@ extern sk_state nondet_state(void);
 extern _Bool nondet_bool(void);
 extern sk_transition nondet_transition(void);
 /* CBMC built-ins, declared for the GCC syntax check. */
-extern __SIZE_TYPE__ __CPROVER_POINTER_OFFSET(const void *);
+extern size_t __CPROVER_POINTER_OFFSET(const void *);
 extern _Bool __CPROVER_same_object(const void *, const void *);
 static sk_state initial, candidate;
 static _Bool composed, checked_prefix, replayed;
@@ -52,6 +53,15 @@ void sk_compose(sk_state *s, uint32_t key)
     }
     composed = 1;
     candidate = *s;
+}
+
+/* session_cbmc checks when and on what this is called. */
+void sk_retone(sk_state *s)
+{
+    for (unsigned i = 0; i < SK_CAPACITY; ++i) {
+        s->text[i] = nondet_u32();
+        __CPROVER_assume(i >= s->length || unicode(s->text[i]));
+    }
 }
 
 /* On the NFC output alphabet every non-ASCII letter except đ/Đ is a
@@ -251,7 +261,7 @@ static void check(void)
         }
     } else if (s.length && k == SK_BACKSPACE) {
         assert(t.length + 1 == s.length);
-        if (i < t.length) assert(t.text[i] == s.text[i]);
+        if (i < t.length) assert(t.raw[i] == t.text[i]);
     }
 }
 

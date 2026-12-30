@@ -26,10 +26,12 @@ static void trim(sk_state *s)
      * text so a subsequent Escape cannot resurrect a deleted modifier. */
     --s->length;
     s->text[s->length] = 0;
+    if (!s->length || s->literal != SK_EXPLICIT) s->literal = SK_COMPOSING;
+    /* baóc without its coda is báo again. */
+    if (!s->literal) sk_retone(s);
     for (unsigned i = 0; i < s->length; ++i) s->raw[i] = s->text[i];
     for (unsigned i = s->length; i < s->raw_length; ++i) s->raw[i] = 0;
     s->raw_length = s->length;
-    if (!s->length || s->literal != SK_EXPLICIT) s->literal = SK_COMPOSING;
 }
 
 static void restore(sk_state *s, uint8_t reason)
