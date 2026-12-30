@@ -1,4 +1,14 @@
 enable_language(CXX RC)
+add_executable(skey_path WIN32 install_path.cpp)
+target_compile_features(skey_path PRIVATE cxx_std_17)
+target_compile_definitions(skey_path PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX _WIN32_WINNT=0x0A00)
+target_link_libraries(skey_path PRIVATE advapi32 shell32)
+if(MSVC)
+  target_compile_options(skey_path PRIVATE /W4 /permissive- /Os)
+  target_link_options(skey_path PRIVATE /ENTRY:checkLocation)
+elseif(MINGW)
+  target_link_options(skey_path PRIVATE -Wl,--entry,checkLocation -nostartfiles -static)
+endif()
 option(SKEY_TSF_VNI "Use VNI as the initial Windows input method" OFF)
 add_library(skey_tsf MODULE tsf.cpp registration.cpp skey.def tsf.rc)
 target_include_directories(skey_tsf PRIVATE ../shared)
@@ -79,7 +89,7 @@ if(MSVC)
   target_sources(skey_app PRIVATE companion.manifest)
   target_link_libraries(skey_app PRIVATE delayimp.lib)
   target_link_options(skey_app PRIVATE
-    /DELAYLOAD:gdiplus.dll /DELAYLOAD:winhttp.dll /DELAYLOAD:comdlg32.dll
+    /DELAYLOAD:gdiplus.dll /DELAYLOAD:winhttp.dll /DELAYLOAD:comdlg32.dll /DELAYLOAD:ole32.dll
     /DELAYLOAD:dwmapi.dll /DELAYLOAD:bcrypt.dll /DELAYLOAD:wtsapi32.dll)
   target_compile_options(skey_app PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:/utf-8;/W4;/permissive->" "$<$<COMPILE_LANGUAGE:RC>:/c65001>")
   # The panel is cold code. The hook keeps the speed-first defaults.
@@ -95,6 +105,9 @@ elseif(MINGW)
   target_link_options(skey_app PRIVATE -municode -static)
 endif()
 if(BUILD_TESTING)
+  add_test(NAME windows_install_path COMMAND powershell.exe -NoProfile -NonInteractive
+    -ExecutionPolicy RemoteSigned -File "${CMAKE_CURRENT_SOURCE_DIR}/install_path_test.ps1"
+    "$<TARGET_FILE:skey_path>")
   add_test(NAME windows_binary_versions COMMAND powershell.exe -NoProfile -NonInteractive
     -ExecutionPolicy RemoteSigned -File "${CMAKE_CURRENT_SOURCE_DIR}/version_test.ps1"
     "${PROJECT_VERSION}" "$<TARGET_FILE:skey_app>" "$<TARGET_FILE:skey_tsf>")

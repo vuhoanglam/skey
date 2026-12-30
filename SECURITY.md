@@ -14,7 +14,7 @@ Installers and `SHA256SUMS.txt` are fetched only on user request, over HTTPS wit
 
 Signing via [SignPath.io](https://signpath.io/) is planned, pending [SignPath Foundation](https://signpath.org/) approval. **Windows releases are unsigned** until approval and activation (`SIGNPATH_ENABLED=true`). Release notes label unsigned builds. Once enabled, signing and signature verification must succeed before publication.
 
-- **Planned scope:** Official release binaries (`SKey.exe`, `skey_tsf.dll`, and the NSIS installer `SKey-<version>-Windows-x64.exe`).
+- **Planned scope:** Official release binaries (`SKey.exe`, `skey_tsf.dll`, the install-time `skey_path.exe`, and the NSIS installer `SKey-<version>-Windows-x64.exe`).
 - **Build provenance:** [The release workflow](.github/workflows/release.yml) builds release artifacts on GitHub-hosted runners from new tags in `vuhoanglam/skey` that match the project version. Only artifacts from that run are eligible for signing.
 - **Team roles:**
   - **Authors / Committers:** Repository maintainers of `vuhoanglam/skey`.

@@ -84,8 +84,8 @@ d1,d2,d3,*tail = [int(x,16) for x in re.findall('0x[0-9a-fA-F]+',service)]
 guid = uuid.UUID(bytes=d1.to_bytes(4,'big')+d2.to_bytes(2,'big')+d3.to_bytes(2,'big')+bytes(tail))
 nsis = source('packaging/windows.nsi')
 require('{'+str(guid)+'}', nsis.lower())
-require('SilentInstall silent', nsis)
 init = nsis.split('Function .onInit', 1)[1].split('FunctionEnd', 1)[0]
+require('SetSilent silent', init)
 require(r'File /oname=SetupUI.exe "${BIN}\SKey.exe"', init)
 require(r'"$PLUGINSDIR\SetupUI.exe" --install=$host', init)
 install = nsis.split('Section "Install"', 1)[1].split('SectionEnd', 1)[0]
@@ -98,6 +98,6 @@ require(r'regsvr32.exe" /s "$INSTDIR\skey_tsf.dll"', before)
 require('CreateShortcut', before)
 require('WriteRegStr HKLM "${ARP}" "UninstallString"', before)
 require('metadataError:', failure)
-if commands[-4:] != ['launch:', launch, 'done:', 'Call finishSplash']:
+if commands[-5:] != ['launch:', launch, 'done:', '${EnableX64FSRedirection}', 'Call finishSplash']:
     raise ValueError('Expected Explorer to launch SKey just before the splash closes')
 print(f'Version {version} and TSF class {guid} match packaging')

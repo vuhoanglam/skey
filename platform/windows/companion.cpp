@@ -310,7 +310,7 @@ struct App {
         dark=prefs.theme==2 || (!testing && darkTheme(prefs.theme));
         p=dress(win,dark);
         systemTheme(dark);
-        dress(tip,dark,false);
+        if (tip) dress(tip,dark,false);
         if (fly.wnd) {
             dress(fly.wnd,dark);
             InvalidateRect(fly.wnd,nullptr,FALSE);
@@ -733,6 +733,7 @@ struct App {
             hook::reinstall(win);
     }
     bool create();
+    bool tooltips();
     bool checkSurfaces();
     bool checkPanels();
     bool checkFlyout();
@@ -1176,6 +1177,26 @@ LRESULT CALLBACK App::subclass(HWND wnd,UINT msg,WPARAM w,LPARAM l,UINT_PTR id,D
     return DefSubclassProc(wnd,msg,w,l);
 }
 
+// A tray-only instance (including the return from an update) needs no
+// tooltip window or per-control mouse subclasses until settings open.
+bool App::tooltips() {
+    tip=CreateWindowExW(WS_EX_TOPMOST,TOOLTIPS_CLASSW,nullptr,
+                        WS_POPUP|TTS_ALWAYSTIP|TTS_NOPREFIX|TTS_NOANIMATE|TTS_NOFADE,
+                        0,0,0,0,win,nullptr,instance,nullptr);
+    if (!tip || !SetWindowSubclass(tip,tipProc,0,reinterpret_cast<DWORD_PTR>(this))) return false;
+    for (int i=0;i<Count;++i) if (about(i)) {
+        TTTOOLINFOW tool{};
+        tool.cbSize=sizeof(tool);
+        tool.uFlags=TTF_IDISHWND|TTF_SUBCLASS;
+        tool.hwnd=win;
+        tool.uId=reinterpret_cast<UINT_PTR>(child[i]);
+        tool.lpszText=LPSTR_TEXTCALLBACKW;
+        if (!SendMessageW(tip,TTM_ADDTOOLW,0,reinterpret_cast<LPARAM>(&tool))) return false;
+    }
+    dress(tip,dark,false);
+    return true;
+}
+
 bool App::create() {
     if (!testing) {
         prefs=Preferences::read();
@@ -1195,19 +1216,6 @@ bool App::create() {
             SetLayeredWindowAttributes(child[i],0,255,LWA_ALPHA);
             SendMessageW(child[i],EM_LIMITTEXT,2048,0);
         }
-    }
-    tip=CreateWindowExW(WS_EX_TOPMOST,TOOLTIPS_CLASSW,nullptr,
-                        WS_POPUP|TTS_ALWAYSTIP|TTS_NOPREFIX|TTS_NOANIMATE|TTS_NOFADE,
-                        0,0,0,0,win,nullptr,instance,nullptr);
-    if (!tip || !SetWindowSubclass(tip,tipProc,0,reinterpret_cast<DWORD_PTR>(this))) return false;
-    for (int i=0;i<Count;++i) if (about(i)) {
-        TTTOOLINFOW tool{};
-        tool.cbSize=sizeof(tool);
-        tool.uFlags=TTF_IDISHWND|TTF_SUBCLASS;
-        tool.hwnd=win;
-        tool.uId=reinterpret_cast<UINT_PTR>(child[i]);
-        tool.lpszText=LPSTR_TEXTCALLBACKW;
-        if (!SendMessageW(tip,TTM_ADDTOOLW,0,reinterpret_cast<LPARAM>(&tool))) return false;
     }
     labels();
     theme();
@@ -1254,6 +1262,7 @@ LRESULT CALLBACK App::proc(HWND wnd,UINT msg,WPARAM w,LPARAM l) {
     }
     case WM_CREATE: return a->create()?0:-1;
     case WM_WINDOWPOSCHANGED:
+        if (reinterpret_cast<WINDOWPOS *>(l)->flags&SWP_SHOWWINDOW && !a->tip) a->tooltips();
         revealed(wnd,l);
         return DefWindowProcW(wnd,msg,w,l);
     case WM_POWERBROADCAST:
@@ -1776,7 +1785,7 @@ bool App::checkWindow() {
     auto press=[&](int id) {
         SendMessageW(win,WM_COMMAND,MAKEWPARAM(base+id,BN_CLICKED),reinterpret_cast<LPARAM>(child[id]));
     };
-    if (!testing || page!=MainPage || !value(child[Sample]).empty()) return false;
+    if (!testing || page!=MainPage || !value(child[Sample]).empty() || (!tip && !tooltips())) return false;
     RECT client{};
     GetClientRect(win,&client);
     if (client.right!=px(width) || client.bottom!=px(height)) return false;

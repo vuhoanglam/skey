@@ -115,6 +115,7 @@ jobs:
           path: |
             build/native/platform/windows/Release/SKey.exe
             build/native/platform/windows/Release/skey_tsf.dll
+            build/native/platform/windows/Release/skey_path.exe
           if-no-files-found: error
       - name: Sign Windows binaries via SignPath.io
         if: vars.SIGNPATH_ENABLED == 'true'
@@ -132,7 +133,7 @@ jobs:
         shell: pwsh
         run: |
           if ($env:SIGNING -eq 'true') {
-            foreach ($file in 'SKey.exe', 'skey_tsf.dll') {
+            foreach ($file in 'SKey.exe', 'skey_tsf.dll', 'skey_path.exe') {
               if ((Get-AuthenticodeSignature "build/signed-binaries/$file").Status -ne 'Valid') {
                 throw "Invalid signature: $file"
               }
