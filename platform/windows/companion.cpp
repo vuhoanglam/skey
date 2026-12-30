@@ -2,7 +2,7 @@
 #include "hook.hpp"
 #include "dialogs.hpp"
 #include "tray.hpp"
-#include "updates.hpp"
+#include "splash.hpp"
 #include "key.hpp"
 #include <commctrl.h>
 #include <windowsx.h>
@@ -193,9 +193,7 @@ struct App {
     ReleaseInfo available;
     std::shared_ptr<UpdateJob> checking;
 
-    const wchar_t *updateProgress() const {
-        return checking->action==UpdateAction::Install?L"Đang cập nhật…":L"Đang kiểm tra…";
-    }
+    static constexpr wchar_t checkingText[]=L"Đang kiểm tra…";
     void updateIndicators() {
         ShowWindow(child[UpdateButton],available.version.empty()?SW_HIDE:SW_SHOWNA);
         for (int id:{UpdateButton,CheckButton}) EnableWindow(child[id],!checking);
@@ -214,17 +212,26 @@ struct App {
         }
     }
     void startUpdate(UpdateAction action) {
-        if (testing || checking) return;
-        if (action==UpdateAction::Install && !available.installable()) {
-            ShellExecuteW(win,L"open",releases_url,nullptr,nullptr,SW_SHOWNORMAL);
+        if (testing || checking || !IsWindowEnabled(win)) return;
+        if (action==UpdateAction::Install) {
+            if (!available.installable()) {
+                ShellExecuteW(win,L"open",releases_url,nullptr,nullptr,SW_SHOWNORMAL);
+                return;
+            }
+            const auto release=available;
+            const bool visible=ShowWindow(win,SW_HIDE)!=FALSE;
+            const auto result=Splash(dark,nullptr,version,&release).run(win);
+            RemovePropW(win,Splash::handoff);
+            if (result==IDOK) DestroyWindow(win);
+            else {
+                if (visible) ShowWindow(win,SW_SHOW);
+                if (result==-1) warn(win,L"Không thể bắt đầu cập nhật.");
+                if (!visible) trimMemory();
+            }
             return;
         }
         try {
-            checking=std::make_shared<UpdateJob>();
-            checking->window=win;
-            checking->action=action;
-            if (action==UpdateAction::Install) checking->release=available;
-            std::thread(&UpdateJob::run,checking,executable()).detach();
+            checking=UpdateJob::start(win,action,executable());
             updateIndicators();
         } catch (...) {
             checking.reset();
@@ -238,14 +245,6 @@ struct App {
         auto job=std::move(checking);
         const auto &release=job->release;
         if (job->action!=UpdateAction::Background) dismissFlyout();
-        if (job->action==UpdateAction::Install) {
-            updateIndicators();
-            if (job->launched==ERROR_SUCCESS) DestroyWindow(win); // WM_DESTROY stops the hook
-            else if (job->launched!=ERROR_CANCELLED)
-                warn(win,job->installer.ready()?L"Không mở được bộ cài.":
-                                                L"Không tải được bộ cài hoặc mã SHA-256 không khớp.");
-            return;
-        }
         const bool background=job->action==UpdateAction::Background;
         if (background && !Preferences::read().autoUpdate) {
             updateIndicators();
@@ -969,7 +968,7 @@ void App::paintFlyout(Paint &c) const {
             c.symbol(id==OpenPage+MacrosPage?Glyph::Flash:id==OpenPage+AppsPage?Glyph::Apps:
                      id==StartWindows?Glyph::Play:Glyph::Sync,x+22,cy,15,update?p.amber:p.muted);
             std::wstring label=r.name;
-            if (id==CheckUpdate && checking) label=updateProgress();
+            if (id==CheckUpdate && checking) label=checkingText;
             else if (update) label=L"Cập nhật v"+std::wstring(available.version.begin(),available.version.end());
             c.text(label.c_str(),x+42,y,w-(id==StartWindows?94:74),h,14,ink,update);
             if (id==StartWindows) c.toggle(x+w-52,cy-11,p,startup,false);
@@ -1071,12 +1070,12 @@ void App::button(Paint &c,int id,UINT flags) const {
                            selected(id) || hot?p.ink:p.muted);
     } else if (pushes(id)) {
         const bool offer=id==CheckButton && !available.version.empty();
-        c.push(r.w,r.h,id==CheckButton && checking?updateProgress():offer?L"Cập nhật":r.name,
+        c.push(r.w,r.h,id==CheckButton && checking?checkingText:offer?L"Cập nhật":r.name,
                p,hot,!(flags&ODS_DISABLED),offer);
     } else if (id==UpdateButton) {
         c.box(1,5,r.w-2,30,radius,faint(p.amber,0x2e));
         if (hot) c.box(1,5,r.w-2,30,radius,p.hover);
-        if (checking) c.text(updateProgress(),0,0,r.w,r.h,13,p.amber,false,StringAlignmentCenter);
+        if (checking) c.text(checkingText,0,0,r.w,r.h,13,p.amber,false,StringAlignmentCenter);
         else {
             c.symbol(Glyph::Sync,18,20,13,p.amber);
             c.text(r.name,31,0,r.w-33,r.h-1,14,p.amber,true);
@@ -1466,6 +1465,34 @@ struct Shot {
     DWORD at(int x,int y) const { return x>=0 && y>=0 && x<w && y<h?bits[y*w+x]:0; }
     bool opaque() const { return std::all_of(bits,bits+w*h,[](DWORD v) { return v>>24==255; }); }
 };
+
+// Paint the real dialog offscreen, with no network job or installer.
+bool checkSplash(UINT dpi,bool dark,const ReleaseInfo &release) {
+    struct SampleSplash final : Splash {
+        using Splash::Splash;
+        bool init(HWND) override { return false; }
+    } d(dark,nullptr,version,&release);
+    HWND w=CreateDialogParamW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(D_PANEL),nullptr,
+                               Dialog::proc,reinterpret_cast<LPARAM>(&d));
+    if (!w) return false;
+    d.dpi=dpi;
+    SetWindowPos(w,nullptr,0,0,d.px(300),d.px(300),SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);
+    d.arrange(w);
+    Writer::get().trimmed=false;
+    d.downloading(64);
+    const Shot bar(w);
+    bool ok=bar.bits && bar.at(d.px(178),d.px(198))==d.p.solid &&
+            bar.at(d.px(182),d.px(198))!=d.p.solid;
+    for (auto text:{Splash::permission,Splash::installing,L"Xong"}) {
+        d.show(text,100);
+        Shot frame(w);
+        ok=ok && frame.bits && frame.at(d.px(220),d.px(198))==d.p.solid;
+    }
+    d.fail(Splash::downloadError);
+    Shot failure(w,true);
+    DestroyWindow(w);
+    return ok && !Writer::get().trimmed;
+}
 
 // A child replaces its parent's pixels, so its corners must repeat what the
 // parent paints there. Without a system material nothing may stay translucent.
@@ -1980,7 +2007,7 @@ bool App::checkWindow() {
             // An update adds a button to every page and an action to the last.
             available.version="0.7.0";
             updateIndicators();
-            if (!checkSurfaces()) return false;
+            if (!checkSurfaces() || !checkSplash(dpi,dark,available)) return false;
             available={};
             updateIndicators();
         }
@@ -1994,6 +2021,16 @@ bool App::checkWindow() {
 }
 
 int run(HINSTANCE instance,int display,const std::wstring &command) {
+    if (command.rfind(L"--install=",0)==0) {
+        DWORD id=0;
+        for (size_t i=10;i<command.size();++i) {
+            if (command[i]<L'0' || command[i]>L'9') return 1;
+            id=id*10+command[i]-L'0';
+        }
+        HWND host=static_cast<HWND>(ULongToHandle(id));
+        if (!GetPropW(host,Splash::stage)) return 1;
+        return Splash(systemDark(),host,version).run(nullptr)==-1?1:0;
+    }
     const bool testing=command==L"--self-test" || command==L"--test";
     bool trayOnly=command==L"--tray" || command.rfind(L"--tray --handoff=",0)==0;
     if (!testing) {

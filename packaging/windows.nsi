@@ -20,11 +20,8 @@ OutFile "${OUTPUT}"
 Name "SKey ${VERSION}"
 BrandingText "SKey"
 SetCompressor /SOLID lzma
-; One window that fills its bar and closes. The updater passes /S and shows none.
-ShowInstDetails nevershow
-AutoCloseWindow true
+SilentInstall silent
 !define MUI_ICON "..\platform\shared\SKey.ico"
-!insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "Vietnamese"
@@ -37,6 +34,13 @@ VIAddVersionKey /LANG=${LANG_VIETNAMESE} "FileDescription" "SKey Windows x64 Ins
 VIAddVersionKey /LANG=${LANG_VIETNAMESE} "OriginalFilename" "SKey-${VERSION}-Windows-x64.exe"
 VIAddVersionKey /LANG=${LANG_VIETNAMESE} "LegalCopyright" "Copyright (c) SKey contributors"
 
+; The hidden window is a one-install mailbox. The helper reads the stage
+; and optional error text, and publishes its PID after painting its first
+; frame. Wait for it to exit before NSIS removes the temporary executable.
+Var host
+Var splash
+Var problem
+
 Function .onInit
   ${IfNot} ${RunningX64}
     Abort
@@ -44,18 +48,70 @@ Function .onInit
   StrCpy $INSTDIR "$PROGRAMFILES64\SKey"
   SetRegView 64
   SetShellVarContext all
+  InitPluginsDir
+  SetOutPath "$PLUGINSDIR"
+  File /oname=SetupUI.exe "${BIN}\SKey.exe"
+  System::Call 'user32::CreateWindowExW(i0,w "STATIC",w "",i 0x80000000,i0,i0,i0,i0,p0,p0,p0,p0)p.r0'
+  IntFmt $host "%u" $0
+  StrCmp $host 0 skip
+  System::Call 'user32::SetPropW(p $host,w "SKey.Stage",p 1)'
+  ClearErrors
+  Exec '"$PLUGINSDIR\SetupUI.exe" --install=$host'
+  IfErrors skip
+  StrCpy $1 200
+  ready:
+  System::Call 'user32::GetPropW(p $host,w "SKey.Ready")p.r0'
+  StrCmp $0 0 pending
+  ; SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION
+  System::Call 'kernel32::OpenProcess(i 0x101000,i0,i r0)p.r0'
+  StrCpy $splash $0
+  Goto skip
+  pending:
+  Sleep 15
+  IntOp $1 $1 - 1
+  IntCmp $1 0 skip skip ready
+  skip:
+FunctionEnd
+
+Function finishSplash
+  StrCmp $splash "" fallback
+  StrCmp $splash 0 fallback
+  SendMessage $host ${WM_SETTEXT} 0 "STR:$problem"
+  System::Call 'user32::SetPropW(p $host,w "SKey.Stage",p 3)i.r1'
+  StrCpy $0 1
+  StrCmp $1 0 release
+  ; Only an error waits for a click. A crashed helper cannot swallow it.
+  StrCpy $1 3000
+  StrCmp $problem "" +2
+    StrCpy $1 -1
+  System::Call 'kernel32::WaitForSingleObject(p $splash,i r1)'
+  System::Call 'kernel32::GetExitCodeProcess(p $splash,*i.r0)'
+  release:
+  System::Call 'kernel32::CloseHandle(p $splash)'
+  StrCmp $0 0 close
+  fallback:
+  StrCmp $problem "" close
+  MessageBox MB_ICONSTOP "$problem"
+  close:
+  System::Call 'user32::DestroyWindow(p $host)'
+FunctionEnd
+
+Function .onInstFailed
+  StrCpy $problem "Không thể ghi tệp cài đặt. Hãy kiểm tra dung lượng ổ đĩa và thử lại."
+  Call finishSplash
 FunctionEnd
 
 Section "Install"
   ReadRegStr $0 HKLM "${CLASS}" ""
   ${If} $0 != ""
   ${AndIf} $0 != "$INSTDIR\skey_tsf.dll"
-    MessageBox MB_ICONSTOP "Đã có bộ gõ tại $0. Hãy gỡ phiên bản cài thủ công trước khi tiếp tục."
+    StrCpy $problem "Đã có bộ gõ ở thư mục khác. Hãy gỡ phiên bản cài thủ công trước khi tiếp tục."
     Goto failed
   ${EndIf}
   SetOutPath "$INSTDIR"
   ; Close any running SKey companion so the old binary can be deleted immediately.
-  ExecWait '"$SYSDIR\taskkill.exe" /F /IM SKey.exe'
+  nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM SKey.exe'
+  Pop $1
   ; Clean up any old backup files from previous upgrades.
   Delete "$INSTDIR\SKey.prev.*"
   Delete "$INSTDIR\tsf.prev.*"
@@ -78,6 +134,7 @@ Section "Install"
   IfErrors restoreDll
   Rename "$INSTDIR\tsf.next" "$INSTDIR\skey_tsf.dll"
   IfErrors undoApp
+  System::Call 'user32::SetPropW(p $host,w "SKey.Stage",p 2)'
   ; Create the uninstaller before switching on the COM server. It works
   ; with either version of the stable CLSID if registration fails.
   WriteUninstaller "$INSTDIR\Uninstall.exe"
@@ -100,7 +157,7 @@ Section "Install"
   WriteRegStr HKLM "${ARP}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   IfErrors metadataError launch
   metadataError:
-  MessageBox MB_ICONEXCLAMATION "Đã cài bộ gõ nhưng Windows không tạo được đầy đủ lối tắt hoặc thông tin gỡ cài đặt. Có thể chạy trực tiếp $INSTDIR\Uninstall.exe để gỡ."
+  StrCpy $problem "Đã cài SKey nhưng thiếu lối tắt hoặc thông tin gỡ cài đặt. Để gỡ, mở Uninstall.exe trong thư mục SKey."
   SetErrorLevel 2
   Goto launch
   undoDll:
@@ -117,7 +174,7 @@ Section "Install"
   busy:
   Delete "$INSTDIR\SKey.next"
   Delete "$INSTDIR\tsf.next"
-  MessageBox MB_ICONSTOP "Không thể cài bộ gõ. Hãy đóng các ứng dụng đang dùng SKey và thử lại sau khi đăng nhập lại."
+  StrCpy $problem "Không thể cài bộ gõ. Hãy đóng các ứng dụng đang dùng SKey và thử lại sau khi đăng nhập lại."
   failed:
   SetErrorLevel 2
   ; The version that was running has been closed. Bring it back.
@@ -126,6 +183,7 @@ Section "Install"
   ; Ask the desktop shell to launch SKey outside the elevated installer.
   Exec '"$WINDIR\explorer.exe" "$INSTDIR\SKey.exe"'
   done:
+  Call finishSplash
 SectionEnd
 
 Section "Uninstall"
