@@ -14,6 +14,8 @@ Check '?' "$env:SystemDrive\AnotherApp" 1
 
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
 $principal = New-Object Security.Principal.WindowsPrincipal($identity)
+# Everyone may add folders in ProgramData, so an empty one there can become a junction.
+Check '?' "$env:ProgramData\SKey" 2
 if (!$principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     # An ordinary user's own directory cannot become a machine-wide DLL path.
     $dir = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid())
@@ -51,7 +53,7 @@ try {
     Check '+' $leaf 3
     if ([IO.File]::ReadAllText("$leaf\keep") -ne 'keep') { throw 'Unexpected overwrite' }
     Check '=' $leaf 0
-    foreach ($mask in 'SD','WD','WO','0x40') {
+    foreach ($mask in 'SD','WD','WO','0x40','0x2','0x4','0x100') {
         $acl.SetSecurityDescriptorSddlForm("O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;;$mask;;;AU)")
         [IO.Directory]::SetAccessControl($dir,$acl)
         Check '=' $leaf 2

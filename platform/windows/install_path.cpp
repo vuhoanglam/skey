@@ -19,14 +19,14 @@ bool trusted(PSID sid) {
                    IsWellKnownSid(sid,WinBuiltinAdministratorsSid) || EqualSid(sid,installer));
 }
 
-bool grantsSafe(PACL acl,DWORD unsafe) {
+bool grantsSafe(PACL acl,DWORD unsafe,bool children) {
     if (!acl) return false;
     for (DWORD i=0;i<acl->AceCount;++i) {
         void *data=nullptr;
         if (!GetAce(acl,i,&data)) return false;
         auto *ace=static_cast<ACCESS_ALLOWED_ACE *>(data);
-        if ((ace->Header.AceFlags&INHERIT_ONLY_ACE) || ace->Header.AceType==ACCESS_DENIED_ACE_TYPE)
-            continue;
+        if (((ace->Header.AceFlags&INHERIT_ONLY_ACE) && !children) ||
+            ace->Header.AceType==ACCESS_DENIED_ACE_TYPE) continue;
         // Fail closed on unfamiliar grant types, including conditional ACEs.
         if (ace->Header.AceType!=ACCESS_ALLOWED_ACE_TYPE ||
             ((ace->Mask&unsafe) && !trusted(&ace->SidStart))) return false;
@@ -35,7 +35,9 @@ bool grantsSafe(PACL acl,DWORD unsafe) {
 }
 
 // Check from root to leaf. A child can be renamed with DELETE on itself
-// or FILE_DELETE_CHILD on its parent. A volume root cannot itself be renamed.
+// or FILE_DELETE_CHILD on its parent. Any write access turns an empty folder
+// into a junction. A volume root can become neither. What the leaf hands down
+// matters as well: an upgrade creates new files there.
 bool protectedPath(const wchar_t *path,bool root,bool leaf,bool file=false) {
     HANDLE h=CreateFileW(path,READ_CONTROL|FILE_READ_ATTRIBUTES,
         FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,OPEN_EXISTING,
@@ -46,15 +48,14 @@ bool protectedPath(const wchar_t *path,bool root,bool leaf,bool file=false) {
     PSID owner=nullptr;
     PACL acl=nullptr;
     DWORD unsafe=GENERIC_ALL|WRITE_DAC|WRITE_OWNER|FILE_DELETE_CHILD;
-    if (!root) unsafe|=DELETE;
-    if (leaf) unsafe|=GENERIC_WRITE|FILE_WRITE_DATA|FILE_APPEND_DATA|FILE_WRITE_ATTRIBUTES|FILE_WRITE_EA;
+    if (!root) unsafe|=DELETE|GENERIC_WRITE|FILE_WRITE_DATA|FILE_APPEND_DATA|FILE_WRITE_ATTRIBUTES|FILE_WRITE_EA;
     bool ok=GetFileInformationByHandle(h,&info) &&
         !(info.dwFileAttributes&FILE_ATTRIBUTE_REPARSE_POINT) &&
         (file?!(info.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY) && info.nNumberOfLinks==1:
               (info.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY)!=0) &&
         GetSecurityInfo(h,SE_FILE_OBJECT,OWNER_SECURITY_INFORMATION|DACL_SECURITY_INFORMATION,
                         &owner,nullptr,&acl,nullptr,&sd)==ERROR_SUCCESS &&
-        trusted(owner) && grantsSafe(acl,unsafe);
+        trusted(owner) && grantsSafe(acl,unsafe,leaf);
     LocalFree(sd);
     CloseHandle(h);
     return ok;

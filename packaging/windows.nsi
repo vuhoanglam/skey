@@ -75,6 +75,17 @@ Var existing
   ${EndIf}
 !macroend
 
+; Ask the desktop shell to launch SKey outside the elevated installer.
+!macro OpenSKey
+  Exec '"$WINDIR\explorer.exe" "$INSTDIR\SKey.exe"'
+!macroend
+
+; The version that was running has closed for the update. Bring it back.
+!macro ReopenSKey
+  IfFileExists "$INSTDIR\SKey.exe" 0 +2
+    !insertmacro OpenSKey
+!macroend
+
 ; No pathname from a window message. Only the elevated UI can duplicate
 ; this unnamed mapping. Copy each request once and validate that copy.
 Function chooseFolder
@@ -199,6 +210,7 @@ Function .onInit
   skip:
   ${If} $problem != ""
     Call finishSplash
+    !insertmacro ReopenSKey
     SetErrorLevel 2
     Quit
   ${EndIf}
@@ -243,7 +255,10 @@ FunctionEnd
 
 Function .onInstFailed
   StrCpy $problem "Không thể ghi tệp cài đặt. Hãy kiểm tra dung lượng ổ đĩa và thử lại."
+  Delete "$INSTDIR\SKey.next"
+  Delete "$INSTDIR\tsf.next"
   Call finishSplash
+  !insertmacro ReopenSKey
 FunctionEnd
 
 Section "Install"
@@ -252,19 +267,19 @@ Section "Install"
   ${AndIf} $0 != "$INSTDIR\skey_tsf.dll"
     StrCpy $problem "Đã có bộ gõ ở thư mục khác. Hãy gỡ phiên bản cài thủ công trước khi tiếp tục."
     SetErrorLevel 2
-    Goto done
+    Goto reopen
   ${EndIf}
   ${DisableX64FSRedirection}
   SetOutPath "$INSTDIR"
-  ; Close any running SKey companion so the old binary can be deleted immediately.
-  nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM SKey.exe'
-  Pop $1
   ; Clean up any old backup files from previous upgrades.
   Delete "$INSTDIR\SKey.prev.*"
   Delete "$INSTDIR\tsf.prev.*"
   ; Stage both files before touching an existing installation.
   File /oname=SKey.next "${BIN}\SKey.exe"
   File /oname=tsf.next "${BIN}\skey_tsf.dll"
+  ; Close any running SKey companion so the old binary can be deleted immediately.
+  nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM SKey.exe'
+  Pop $1
   StrCpy $2 0
   nextBackup:
   IntOp $2 $2 + 1
@@ -310,7 +325,8 @@ Section "Install"
   ${If} $existing == ""
     Delete "$INSTDIR\Uninstall.exe"
   ${EndIf}
-  Delete "$INSTDIR\skey_tsf.dll"
+  ; An app may have loaded it already: it can be moved, not deleted.
+  Rename "$INSTDIR\skey_tsf.dll" "$INSTDIR\tsf.next"
   undoApp:
   Delete "$INSTDIR\SKey.exe"
   restoreDll:
@@ -319,14 +335,14 @@ Section "Install"
   Rename "$INSTDIR\SKey.prev.$2" "$INSTDIR\SKey.exe"
   busy:
   Delete "$INSTDIR\SKey.next"
-  Delete "$INSTDIR\tsf.next"
+  Delete /REBOOTOK "$INSTDIR\tsf.next"
+  SetRebootFlag false
   StrCpy $problem "Không thể cài bộ gõ. Hãy đóng các ứng dụng đang dùng SKey và thử lại sau khi đăng nhập lại."
   SetErrorLevel 2
-  ; The version that was running has been closed. Bring it back.
+  reopen:
   IfFileExists "$INSTDIR\SKey.exe" launch done
   launch:
-  ; Ask the desktop shell to launch SKey outside the elevated installer.
-  Exec '"$WINDIR\explorer.exe" "$INSTDIR\SKey.exe"'
+  !insertmacro OpenSKey
   done:
   ${EnableX64FSRedirection}
   Call finishSplash

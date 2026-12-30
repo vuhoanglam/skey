@@ -105,6 +105,6 @@ require(r'regsvr32.exe" /s "$INSTDIR\skey_tsf.dll"', before)
 require('CreateShortcut', before)
 require('WriteRegStr HKLM "${ARP}" "UninstallString"', before)
 require('metadataError:', failure)
-if commands[-5:] != ['launch:', launch, 'done:', '${EnableX64FSRedirection}', 'Call finishSplash']:
+if commands[-5:] != ['launch:', '!insertmacro OpenSKey', 'done:', '${EnableX64FSRedirection}', 'Call finishSplash']:
     raise ValueError('Expected Explorer to launch SKey just before the splash closes')
 print(f'Version {version} and TSF class {guid} match packaging')
