@@ -368,7 +368,7 @@ struct MacroDraft {
 
 @MainActor
 struct MacroPanel: View {
-    @Binding var custom: Customization
+    @Binding var options: KeyboardPreferences
     @State private var draft = MacroDraft()
     @State private var message = ""
     @State private var candidate: [String: String]?
@@ -376,7 +376,7 @@ struct MacroPanel: View {
     @FocusState private var enteringKey: Bool
 
     private func select(_ id: String?) {
-        draft = MacroDraft(id, in: custom.macros)
+        draft = MacroDraft(id, in: options.custom.macros)
         message = ""
     }
 
@@ -389,7 +389,7 @@ struct MacroPanel: View {
             guard info.isRegularFile == true, let bytes = info.fileSize, bytes <= MacroFile.maxBytes else {
                 throw MacroFile.Problem("Hãy chọn một tệp văn bản tối đa 16 MB.")
             }
-            candidate = try MacroFile.imported(Data(contentsOf: url), into: custom.macros)
+            candidate = try MacroFile.imported(Data(contentsOf: url), into: options.custom.macros)
             confirmImport = true
         } catch { message = error.localizedDescription }
     }
@@ -398,27 +398,27 @@ struct MacroPanel: View {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = "SKey-macros.txt"
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        do { try MacroFile.exported(custom.macros).write(to: url, options: .atomic) }
+        do { try MacroFile.exported(options.custom.macros).write(to: url, options: .atomic) }
         catch { message = error.localizedDescription }
     }
 
     var body: some View {
         VStack(spacing: 16) {
             settingsCard {
-                setting("Bật gõ tắt", $custom.expand, "Gõ từ viết tắt rồi nhấn cách, ví dụ vn → Việt Nam.")
+                setting("Bật gõ tắt", $options.custom.expand, "Gõ từ viết tắt rồi nhấn cách, ví dụ vn → Việt Nam.")
                 Divider()
-                setting("Cả khi tắt tiếng Việt", $custom.expandEnglish, "Gõ tắt ngay cả khi chọn Tiếng Anh.")
+                setting("Cả khi tắt tiếng Việt", $options.custom.expandEnglish, "Gõ tắt ngay cả khi chọn Tiếng Anh.")
             }
             HStack(alignment: .top, spacing: 16) {
-                EntryList(ids: custom.macros.keys.sorted(), selection: Binding(get: { draft.id }, set: { select($0) }),
+                EntryList(ids: options.custom.macros.keys.sorted(), selection: Binding(get: { draft.id }, set: { select($0) }),
                           empty: "Chưa có mục gõ tắt nào") { id in
                     HStack {
                         Text(id).frame(width: 80, alignment: .leading).help(id)
-                        Text(custom.macros[id] ?? "").foregroundStyle(.secondary)
+                        Text(options.custom.macros[id] ?? "").foregroundStyle(.secondary)
                     }
                 } actions: {
                     Button(action: load) { Text("Nhập…").frame(minWidth: 84) }
-                    Button(action: export) { Text("Xuất…").frame(minWidth: 84) }.disabled(custom.macros.isEmpty)
+                    Button(action: export) { Text("Xuất…").frame(minWidth: 84) }.disabled(options.custom.macros.isEmpty)
                 }
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Viết tắt").foregroundStyle(.secondary)
@@ -426,17 +426,17 @@ struct MacroPanel: View {
                         .textFieldStyle(.roundedBorder).controlSize(.large)
                         .focused($enteringKey).help("Dùng 1–32 chữ cái A–Z hoặc số, ví dụ vn.")
                     Text("Thay bằng").foregroundStyle(.secondary)
-                    TextEditor(text: $draft.text)
-                        .scrollContentBackground(.hidden).padding(6)
+                    MacroInput(text: $draft.text, options: $options)
+                        .padding(6)
                         .frame(minHeight: 90, maxHeight: 150)
                         .background(.background.opacity(0.55), in: RoundedRectangle(cornerRadius: 8))
                         .accessibilityLabel("Thay bằng").help("Tối đa 1.024 đơn vị UTF-16, ví dụ Việt Nam.")
                     HStack {
                         Button("Mới") { select(nil); enteringKey = true }
                         Spacer()
-                        Button("Xóa") { draft.delete(in: &custom.macros) }.disabled(draft.id == nil)
-                        Button("Lưu") { draft.save(in: &custom.macros) }
-                            .buttonStyle(.borderedProminent).disabled(!draft.valid(in: custom.macros))
+                        Button("Xóa") { draft.delete(in: &options.custom.macros) }.disabled(draft.id == nil)
+                        Button("Lưu") { draft.save(in: &options.custom.macros) }
+                            .buttonStyle(.borderedProminent).disabled(!draft.valid(in: options.custom.macros))
                     }
                     Text(message.isEmpty ? "Nhấn phím cách để bung từ viết tắt." : message)
                         .font(.callout).foregroundStyle(.secondary)
@@ -446,7 +446,7 @@ struct MacroPanel: View {
         }
         .alert("Gộp bảng gõ tắt?", isPresented: $confirmImport) {
             Button("Gộp") {
-                if let merged = candidate { custom.macros = merged; draft = MacroDraft() }
+                if let merged = candidate { options.custom.macros = merged; draft = MacroDraft() }
                 candidate = nil
             }
             Button("Hủy", role: .cancel) { candidate = nil }

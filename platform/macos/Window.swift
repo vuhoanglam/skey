@@ -120,7 +120,7 @@ private struct SettingsContent: View {
     @ViewBuilder private var detail: some View {
         switch agent.section {
         case .typing: ScrollView { TypingPanel(options: $agent.options) }
-        case .macros: MacroPanel(custom: $agent.options.custom)
+        case .macros: MacroPanel(options: $agent.options)
         case .apps: AppsPanel(custom: $agent.options.custom, recent: agent.target.id)
         case .preview: PreviewPanel(options: $agent.options)
         case .about: ScrollView { about }

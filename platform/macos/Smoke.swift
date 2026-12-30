@@ -685,7 +685,7 @@ struct Smoke {
     }
 
     #if os(macOS)
-    @MainActor private static func controls<T: NSControl>(_ type: T.Type, in view: NSView) -> [T] {
+    @MainActor private static func controls<T: NSView>(_ type: T.Type, in view: NSView) -> [T] {
         if view.isHidden { return [] }
         if let control = view as? T { return [control] }
         return view.subviews.flatMap { controls(type, in: $0) }
@@ -801,18 +801,37 @@ struct Smoke {
         let cleared = try PreferenceStore(file: file).load()
         precondition(cleared.custom.toggle == .cleared && !cleared.escapeRestores)
 
-        let macros = NSHostingView(rootView: MacroPanel(custom: binding.custom))
+        let macros = NSHostingView(rootView: MacroPanel(options: binding))
         window.contentView = macros
         for enabled in [false, true] {
             prefs.custom.expand = enabled
             for english in [false, true] {
                 prefs.custom.expandEnglish = english
-                macros.rootView = MacroPanel(custom: binding.custom)
+                macros.rootView = MacroPanel(options: binding)
                 macros.layoutSubtreeIfNeeded()
                 let switches = controls(NSSwitch.self, in: macros)
                 precondition(switches.map(\.state) == [enabled ? .on : .off, english ? .on : .off])
             }
         }
+
+        prefs = KeyboardPreferences()
+        prefs.custom.expand = true
+        prefs.custom.macros = ["vn": "Việt Nam"]
+        macros.rootView = MacroPanel(options: binding)
+        macros.layoutSubtreeIfNeeded()
+        let value = controls(NSTextView.self, in: macros).first!
+        precondition(window.makeFirstResponder(value))
+        sendKeys("tieengs vn ", to: window)
+        precondition(value.string == "tiếng vn ", value.string)
+        prefs.methodIndex = 1
+        macros.rootView = MacroPanel(options: binding)
+        macros.layoutSubtreeIfNeeded()
+        sendKeys("\rtie61ng", to: window)
+        precondition(value.string == "tiếng vn \ntiếng", value.string)
+        let key = controls(NSTextField.self, in: macros).first { $0.isEditable }!
+        precondition(window.makeFirstResponder(key))
+        sendKeys("tie61ng", to: window)
+        precondition(key.stringValue == "tie61ng", key.stringValue)
 
         let apps = NSHostingView(rootView: AppsPanel(custom: binding.custom, recent: "test.app"))
         window.contentView = apps
@@ -917,6 +936,16 @@ struct Smoke {
         precondition(failures.isEmpty, "Recorder swallowed \(failures)")
     }
 
+    @MainActor private static func sendKeys(_ text: String, to window: NSWindow) {
+        for character in text {
+            let code: UInt16 = character == "\u{7f}" ? 51 : character == " " ? 49 : character == "\r" ? 36 : 0
+            let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                                         windowNumber: window.windowNumber, context: nil, characters: String(character),
+                                         charactersIgnoringModifiers: String(character), isARepeat: false, keyCode: code)!
+            window.sendEvent(event)
+        }
+    }
+
     @MainActor private static func testSample() {
         var preferences = KeyboardPreferences()
         var view: PreviewPanel {
@@ -930,15 +959,7 @@ struct Smoke {
         let field = controls(NSTextField.self, in: panel).first!
         let clear = controls(NSButton.self, in: panel).first!
         precondition(window.makeFirstResponder(field))
-        func type(_ text: String) {
-            for character in text {
-                let code: UInt16 = character == "\u{7f}" ? 51 : character == " " ? 49 : 0
-                let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
-                                             windowNumber: window.windowNumber, context: nil, characters: String(character),
-                                             charactersIgnoringModifiers: String(character), isARepeat: false, keyCode: code)!
-                window.sendEvent(event)
-            }
-        }
+        func type(_ text: String) { sendKeys(text, to: window) }
         type("tieengs Vieetj")
         precondition(field.stringValue == "tiếng Việt", field.stringValue)
         field.currentEditor()!.selectedRange = NSRange(location: 0, length: 5)

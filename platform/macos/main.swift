@@ -402,7 +402,7 @@ final class Agent: NSObject, NSApplicationDelegate, ObservableObject {
         // Never let the next physical key overtake posted edits. Key-ups
         // need no barrier, and an idle queue is never dispatched to.
         if type != .keyUp, pending.withLock({ $0.inFlight > 0 }) { output.sync {} }
-        // Keep the shortcut recorder and macro editor entirely native.
+        // Settings fields handle their own input, including local Vietnamese composition.
         if settings?.isKeyWindow == true || NSApp.modalWindow != nil { return false }
         if type == .leftMouseDown || type == .rightMouseDown || type == .otherMouseDown {
             return engine.handle(.click) { _ in false }

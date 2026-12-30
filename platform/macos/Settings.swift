@@ -1,9 +1,10 @@
 import AppKit
 import SwiftUI
 
-// The process-wide tap passes settings events through. Only this field owns
-// a local composition, and it applies edits directly rather than posting keys.
-private final class SampleEditor: NSTextView {
+// The tap passes settings events through. Each composing field applies edits
+// directly to its own selection without posting keys or needing Accessibility.
+private final class LocalEditor: NSTextView {
+    var changed: ((String) -> Void)?
     private let engine = HookEngine(KeyboardPreferences())
     private var preferences = KeyboardPreferences()
     private var caret: Int?
@@ -29,6 +30,7 @@ private final class SampleEditor: NSTextView {
         // Only edits from this field's key handlers renew the anchor.
         caret = nil
         super.didChangeText()
+        changed?(string)
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -85,8 +87,38 @@ private final class SampleEditor: NSTextView {
     }
 }
 
+struct MacroInput: NSViewRepresentable {
+    @Binding var text: String
+    @Binding var options: KeyboardPreferences
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let scroll = LocalEditor.scrollableTextView()
+        scroll.drawsBackground = false
+        let editor = scroll.documentView as! LocalEditor
+        editor.drawsBackground = false
+        editor.isRichText = false
+        editor.allowsUndo = true
+        editor.isAutomaticTextReplacementEnabled = false
+        editor.font = .systemFont(ofSize: NSFont.systemFontSize)
+        editor.setAccessibilityLabel("Thay bằng")
+        return scroll
+    }
+
+    func updateNSView(_ scroll: NSScrollView, context: Context) {
+        let editor = scroll.documentView as! LocalEditor
+        var local = options
+        local.custom.expand = false
+        editor.configure(local) { options.enabled.toggle() }
+        if editor.string != text {
+            editor.string = text
+            editor.undoManager?.removeAllActions(withTarget: editor)
+        }
+        editor.changed = { text = $0 }
+    }
+}
+
 private final class SampleCell: NSTextFieldCell {
-    let editor = SampleEditor()
+    let editor = LocalEditor()
     override func fieldEditor(for controlView: NSView) -> NSTextView? { editor }
 }
 
