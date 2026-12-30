@@ -188,7 +188,7 @@ kbd{font:500 13px ui-monospace,Consolas,monospace;color:var(--secondary)}
      <button id="dark" aria-pressed="false">Tối</button>
     </div>
    </div>
-   <p class="note"><b>SKey 0.6.1 · Bản xem thử</b>Tùy chọn chỉ áp dụng cho bản web. Đóng trang để xóa nội dung gõ thử.</p>
+   <p class="note"><b>SKey 0.6.2 · Bản xem thử</b>Tùy chọn chỉ áp dụng cho bản web. Đóng trang để xóa nội dung gõ thử.</p>
   </section>
   <section class="detail" id="rulesSheet" hidden>
    <div class="segment" role="group" aria-label="Biến thể Telex">

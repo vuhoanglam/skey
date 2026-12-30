@@ -14,7 +14,7 @@
 namespace {
 using namespace ui;
 using namespace sk_win;
-constexpr wchar_t version[]=L"0.6.1";
+constexpr wchar_t version[]=L"0.6.2";
 // The sidebar ends at side, pages start below strip and cards at inset.
 constexpr int width=794,height=560,side=216,strip=60;
 constexpr int inset=side+20,cardWidth=width-20-inset;
@@ -1981,7 +1981,7 @@ bool App::checkWindow() {
     if (!validChord(Preferences::defaultToggle) || validChord('A') ||
         !validChord(MAKEWORD(0,HOTKEYF_CONTROL|HOTKEYF_SHIFT))) return false;
     if (versionStatus("v0.7.0")!=UpdateStatus::NewVersion ||
-        versionStatus("v0.6.1")!=UpdateStatus::Current ||
+        versionStatus("v0.6.2")!=UpdateStatus::Current ||
         versionStatus("v0.7.0-rc")!=UpdateStatus::Unavailable) return false;
     auto trayIcon=[&](Rule rule,WORD expected) {
         sample.apply(rule,false);
