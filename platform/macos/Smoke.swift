@@ -596,10 +596,26 @@ struct Smoke {
         p.custom.toggle = KeyChord.capture(code: KeyChord.modifiersOnly, modifiers: 5, characters: "")!
         p.custom.restore = KeyChord.capture(code: KeyChord.modifiersOnly, modifiers: 12, characters: "")!
         let editor = Editor(p)
-        for flags in [1, 5, 4] as [UInt8] {
+        for flags in [1, 5] as [UInt8] {
             precondition(!editor.send(.flags(flags)) && editor.toggles == 0)
         }
+        precondition(!editor.send(.flags(4)) && editor.toggles == 1)
         precondition(!editor.send(.flags(0)) && editor.toggles == 1)
+
+        let held = Editor(p)
+        held.send(.flags(1))
+        for count in 1...3 {
+            precondition(!held.send(.flags(5)) && held.toggles == count - 1)
+            precondition(!held.send(.flags(1)) && held.toggles == count)
+        }
+        held.send(.flags(5))
+        held.send(.down(code: 49, flags: 5, scalar: 32))
+        held.send(.up(49))
+        held.send(.flags(1))
+        held.send(.flags(0))
+        precondition(held.toggles == 3)
+        for flags in [1, 5, 13, 5, 1, 0] as [UInt8] { held.send(.flags(flags)) }
+        precondition(held.toggles == 3)
         editor.send(.flags(13))
         precondition(!editor.send(.down(code: 8, flags: 13, scalar: 99)))
         editor.send(.flags(5))

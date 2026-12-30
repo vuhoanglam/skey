@@ -11,8 +11,12 @@ struct ModifierGesture {
 
     mutating func cancel() { cancelled = peak != 0 }
 
-    mutating func change(_ flags: UInt8) -> KeyChord? {
-        if flags != 0 {
+    mutating func change(_ flags: UInt8, toggle: KeyChord = .cleared) -> KeyChord? {
+        // Only the language toggle fires on first release. Recording and
+        // restoration still wait for all modifiers to be up.
+        let releasingToggle = toggle.code == KeyChord.modifiersOnly && peak == toggle.modifiers
+            && flags != peak && flags & peak == flags
+        if flags != 0 && !releasingToggle {
             if flags & ~peak != 0 {
                 if peak & flags != peak { cancelled = true }
                 peak |= flags
@@ -121,7 +125,8 @@ final class HookEngine {
         case .up(let code):
             return !foreign && consumed.remove(code) != nil
         case .flags(let flags):
-            guard !foreign, mode != .exclude, let chord = gesture.change(flags) else { return false }
+            guard !foreign, mode != .exclude,
+                  let chord = gesture.change(flags, toggle: options.custom.toggle) else { return false }
             if mode == .automatic && chord == options.custom.toggle {
                 reset()
                 toggle()
