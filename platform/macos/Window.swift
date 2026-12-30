@@ -161,7 +161,7 @@ private struct SettingsContent: View {
                     Text(updater.status.isEmpty ? "Kiểm tra bản mới" : updater.status)
                     Spacer()
                     if let release = updater.available, release.installable {
-                        Button(updater.installing ? "Đang tải…" : "Cập nhật \(release.tag)…") {
+                        Button(updater.installing ? "Đang cập nhật…" : "Cập nhật \(release.tag)…") {
                             updater.install(release)
                         }.buttonStyle(.borderedProminent).disabled(updater.installing)
                     }

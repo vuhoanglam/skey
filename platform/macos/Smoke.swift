@@ -946,6 +946,34 @@ struct Smoke {
         }
     }
 
+    @MainActor private static func testUpdateWindow() {
+        var closes = 0, retries = 0
+        let panel = UpdateWindow(version: "1.2.3", dismiss: { closes += 1 }, retry: { retries += 1 })
+        defer { panel.close() }
+        func press(_ key: String, code: UInt16) -> Bool {
+            let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                                         windowNumber: panel.windowNumber, context: nil, characters: key,
+                                         charactersIgnoringModifiers: key, isARepeat: false, keyCode: code)!
+            return panel.performKeyEquivalent(with: event)
+        }
+        precondition(UpdateStage.downloading(123, nil).fraction == nil)
+        precondition(UpdateStage.downloading(123, 100).fraction == nil)
+        let download = UpdateStage.downloading(125, 500)
+        precondition(download.fraction == 0.25)
+        for stage in [download, .verifying, .replacing, .relaunching] {
+            panel.display(stage)
+            panel.contentView!.layoutSubtreeIfNeeded()
+            panel.performClose(nil)
+            precondition(!press("\r", code: 36) && closes == 0 && retries == 0)
+        }
+        let height = panel.frame.height
+        panel.display(.failed(String(repeating: "Không tải được bản cập nhật. ", count: 5)))
+        panel.contentView!.layoutSubtreeIfNeeded()
+        precondition(panel.frame.height > height)
+        precondition(press("\r", code: 36) && retries == 1)
+        precondition(press("\u{1b}", code: 53) && closes == 1)
+    }
+
     @MainActor private static func testSample() {
         var preferences = KeyboardPreferences()
         var view: PreviewPanel {
@@ -996,6 +1024,7 @@ struct Smoke {
         try testDashboard()
         testRecorderCancellation()
         testSample()
+        testUpdateWindow()
         #endif
         try testPreferences()
         testModes()

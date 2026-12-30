@@ -28,23 +28,26 @@ private final class Download: NSObject, URLSessionDataDelegate, @unchecked Senda
     private let file: FileHandle?
     private var data = Data()
     private var received = 0
+    private let report: UpdateReport?
+    private var lastReport: TimeInterval = 0
     private var redirects = 0
     private var failure: Error?
     private var completion: CheckedContinuation<Data, Error>?
 
-    private init(limit: Int, file: FileHandle?) {
+    private init(limit: Int, file: FileHandle?, report: UpdateReport?) {
+        self.report = report
         self.limit = limit
         self.file = file
     }
 
-    static func get(_ url: URL, limit: Int, file: FileHandle? = nil) async throws -> Data {
+    static func get(_ url: URL, limit: Int, file: FileHandle? = nil, report: UpdateReport? = nil) async throws -> Data {
         guard ReleaseInfo.githubURL(url.absoluteString) != nil else { throw UpdateError.download }
         let config = URLSessionConfiguration.ephemeral
         config.httpShouldSetCookies = false
         config.urlCredentialStorage = nil
         config.timeoutIntervalForRequest = 15
         config.timeoutIntervalForResource = 300
-        let delegate = Download(limit: limit, file: file)
+        let delegate = Download(limit: limit, file: file, report: report)
         let session = URLSession(configuration: config, delegate: delegate, delegateQueue: nil)
         defer { session.invalidateAndCancel() }
         let task = session.dataTask(with: url)
@@ -92,6 +95,14 @@ private final class Download: NSObject, URLSessionDataDelegate, @unchecked Senda
         do {
             if let file { try file.write(contentsOf: chunk) }
             else { data.append(chunk) }
+            if let report {
+                let total = dataTask.countOfBytesExpectedToReceive
+                let now = ProcessInfo.processInfo.systemUptime
+                if now - lastReport >= 0.08 || received == total {
+                    report(.downloading(received, total > 0 ? total : nil))
+                    lastReport = now
+                }
+            }
         } catch {
             failure = error
             dataTask.cancel()
@@ -107,11 +118,11 @@ private final class Download: NSObject, URLSessionDataDelegate, @unchecked Senda
 }
 
 enum Package {
-    static func download(_ url: URL, to target: URL, limit: Int) async throws {
+    static func download(_ url: URL, to target: URL, limit: Int, report: UpdateReport? = nil) async throws {
         guard FileManager.default.createFile(atPath: target.path, contents: nil) else { throw UpdateError.download }
         let file = try FileHandle(forWritingTo: target)
         defer { try? file.close() }
-        _ = try await Download.get(url, limit: limit, file: file)
+        _ = try await Download.get(url, limit: limit, file: file, report: report)
         try file.synchronize()
     }
 
@@ -136,13 +147,14 @@ enum Package {
         }
     }
 
-    static func prepare(_ release: ReleaseInfo, in directory: URL) async throws -> URL {
+    static func prepare(_ release: ReleaseInfo, in directory: URL, report: @escaping UpdateReport) async throws -> URL {
         guard let sums = release.sums, let package = release.package else { throw UpdateError.download }
         let manifest = directory.appendingPathComponent("SHA256SUMS.txt")
         let pkg = directory.appendingPathComponent(release.filename)
         try await download(sums, to: manifest, limit: ReleaseInfo.metadataLimit)
         guard let expected = release.expectedSHA256(try Data(contentsOf: manifest)) else { throw UpdateError.checksum }
-        try await download(package, to: pkg, limit: ReleaseInfo.installerLimit)
+        try await download(package, to: pkg, limit: ReleaseInfo.installerLimit, report: report)
+        report(.verifying)
         guard try Updater.verifySHA256(file: pkg, expected: expected) else { throw UpdateError.checksum }
         try check("/usr/sbin/pkgutil", ["--check-signature", pkg.path], team: true)
         try check("/usr/sbin/spctl", ["-a", "-t", "install", pkg.path])
@@ -159,6 +171,7 @@ final class Updater: ObservableObject {
     @Published private(set) var checking = false
     @Published private(set) var status = ""
     private(set) var replacing = false
+    private var window: UpdateWindow?
     private var schedule: Task<Void, Never>?
     private let cache = UserDefaults(suiteName: "org.skey.updates")
     private let day: TimeInterval = 86400
@@ -234,6 +247,17 @@ final class Updater: ObservableObject {
     func install(_ release: ReleaseInfo) {
         guard !installing, release.newer(than: Self.version) else { return }
         installing = true
+        window?.close()
+        let panel = UpdateWindow(version: String(release.tag.dropFirst()), dismiss: { [weak self] in
+            self?.window?.close()
+            self?.window = nil
+        }, retry: { [weak self] in self?.install(release) })
+        window = panel
+        NSApp.activate(ignoringOtherApps: true)
+        panel.makeKeyAndOrderFront(nil)
+        let report: UpdateReport = { stage in
+            DispatchQueue.main.async { panel.display(stage) }
+        }
         Task { @MainActor in
             defer { installing = false }
             let fm = FileManager.default
@@ -243,11 +267,12 @@ final class Updater: ObservableObject {
                 try fm.createDirectory(at: directory, withIntermediateDirectories: false,
                                        attributes: [.posixPermissions: 0o700])
                 created = true
-                let pkg = try await Package.prepare(release, in: directory)
+                let pkg = try await Package.prepare(release, in: directory, report: report)
                 // Allow Quit during the download, but not mid-exchange.
                 replacing = true
                 let gate: FileHandle?
-                switch try await AppUpdate.replace(from: pkg, release: release, current: Bundle.main.bundleURL) {
+                switch try await AppUpdate.replace(from: pkg, release: release,
+                                                   current: Bundle.main.bundleURL, report: report) {
                 case .installer:
                     guard NSWorkspace.shared.open(pkg) else { throw UpdateError.open }
                     gate = nil
@@ -260,10 +285,7 @@ final class Updater: ObservableObject {
             } catch {
                 replacing = false
                 if created { try? fm.removeItem(at: directory) }
-                let alert = NSAlert(error: error)
-                alert.messageText = "Không thể cập nhật SKey"
-                alert.informativeText = error.localizedDescription
-                alert.runModal()
+                report(.failed(error.localizedDescription))
             }
         }
     }

@@ -38,7 +38,8 @@ final class AppUpdateProbe: NSObject, NSApplicationDelegate {
         let release = ReleaseInfo(Data(#"{"tag_name":"\#(tag)"}"#.utf8))!
         Task {
             do {
-                switch try await AppUpdate.replace(from: pkg, release: release, current: bundle.bundleURL) {
+                switch try await AppUpdate.replace(from: pkg, release: release, current: bundle.bundleURL,
+                                                   report: { stage in print(stage); fflush(stdout) }) {
                 case .installer: print("installer")
                 case .relaunch(let gate):
                     withExtendedLifetime(gate) { NSApp.terminate(nil) }

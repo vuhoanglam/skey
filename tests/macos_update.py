@@ -66,6 +66,9 @@ def check(mode, pkg, expected):
     with subprocess.Popen([current/'Contents/MacOS/SKey', pkg], env=env,
                           stdout=subprocess.PIPE, bufsize=0) as process:
         try:
+            if mode in ('success', 'rollback'):
+                assert message(process) == 'replacing'
+                assert message(process) == 'relaunching'
             if mode == 'rollback':
                 assert message(process) == 'aborting 0.6.1'
             if expected == 'ready':
@@ -100,7 +103,7 @@ def check(mode, pkg, expected):
 with tempfile.TemporaryDirectory() as directory:
     work = Path(directory).resolve()
     run('xcrun', 'swiftc', '-O', '-parse-as-library', '-swift-version', '5',
-        src/'ReleaseTag.swift', src/'Updater.swift', src/'AppUpdate.swift',
+        src/'ReleaseTag.swift', src/'Updater.swift', src/'AppUpdate.swift', src/'UpdateWindow.swift',
         Path(__file__).with_name('AppUpdateProbe.swift'), '-o', work/'probe')
     good = package('good')
     check('success', good, 'ready')

@@ -36,7 +36,8 @@ enum AppUpdate {
     }
 
     // pkg has already passed the release hash, Installer signature and Gatekeeper.
-    static func replace(from pkg: URL, release: ReleaseInfo, current: URL) async throws -> Outcome {
+    static func replace(from pkg: URL, release: ReleaseInfo, current: URL,
+                        report: UpdateReport) async throws -> Outcome {
         let fm = FileManager.default
         let target = current.resolvingSymlinksInPath()
         let writable = fm.isWritableFile(atPath: target.path)
@@ -58,12 +59,14 @@ enum AppUpdate {
 
         // No remove-then-move interval. The previous tree remains in our
         // private staging directory until the successor signals readiness.
+        report(.replacing)
         if renamex_np(target.path, candidate.path, UInt32(RENAME_SWAP)) != 0 {
             let reason = errno
             if [EACCES, EPERM, EROFS].contains(reason) { return .installer }
             throw POSIXError(POSIXErrorCode(rawValue: reason) ?? .EIO)
         }
         do {
+            report(.relaunching)
             return .relaunch(try launch(target))
         } catch {
             if renamex_np(target.path, candidate.path, UInt32(RENAME_SWAP)) != 0 {

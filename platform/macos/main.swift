@@ -403,7 +403,7 @@ final class Agent: NSObject, NSApplicationDelegate, ObservableObject {
         // need no barrier, and an idle queue is never dispatched to.
         if type != .keyUp, pending.withLock({ $0.inFlight > 0 }) { output.sync {} }
         // Settings fields handle their own input, including local Vietnamese composition.
-        if settings?.isKeyWindow == true || NSApp.modalWindow != nil { return false }
+        if settings?.isKeyWindow == true || NSApp.keyWindow is UpdateWindow || NSApp.modalWindow != nil { return false }
         if type == .leftMouseDown || type == .rightMouseDown || type == .otherMouseDown {
             return engine.handle(.click) { _ in false }
         }

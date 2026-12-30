@@ -141,7 +141,7 @@ struct PopoverView: View {
             MenuRow(symbol: "text.badge.plus", title: "Quản lý Macro…") { agent.openSettings(.macros) }
             if let release = updater.available {
                 MenuRow(symbol: "arrow.triangle.2.circlepath",
-                        title: updater.installing ? "Đang tải…" : "Cập nhật SKey \(release.tag)…",
+                        title: updater.installing ? "Đang cập nhật…" : "Cập nhật SKey \(release.tag)…",
                         accent: true) {
                     if release.installable { updater.install(release) }
                     else { NSWorkspace.shared.open(ReleaseInfo.releases) }
