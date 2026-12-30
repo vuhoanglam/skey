@@ -184,7 +184,13 @@ Function .onInit
   System::Call 'user32::CreateWindowExW(i0,w "STATIC",w "",i 0x80000000,i0,i0,i0,i0,p0,p0,p0,p0)p.r0'
   IntFmt $host "%u" $0
   StrCmp $host 0 skip
-  System::Call 'user32::SetPropW(p $host,w "SKey.Stage",p 1)'
+  ${If} $problem == ""
+    System::Call 'user32::SetPropW(p $host,w "SKey.Stage",p 1)'
+  ${Else}
+    ; Refused before touching anything: the running SKey does not close.
+    SendMessage $host ${WM_SETTEXT} 0 "STR:$problem"
+    System::Call 'user32::SetPropW(p $host,w "SKey.Stage",p 3)'
+  ${EndIf}
   ${If} $batch == 1
     System::Call 'user32::SetPropW(p $host,w "SKey.Batch",p 1)'
   ${EndIf}
@@ -210,7 +216,6 @@ Function .onInit
   skip:
   ${If} $problem != ""
     Call finishSplash
-    !insertmacro ReopenSKey
     SetErrorLevel 2
     Quit
   ${EndIf}

@@ -179,7 +179,7 @@ struct Splash : Dialog {
         if (choice) SetFocus(GetDlgItem(w,IDOK));
         if (host) {
             DwmFlush();
-            if (previous) PostMessageW(previous,presented,0,0);
+            if (previous) PostMessageW(previous,presented,GetPropW(host,stage)==ULongToHandle(3),0);
             since=GetTickCount();
             if (!SetTimer(w,1,32,nullptr)) EndDialog(w,-1);
         }
@@ -245,7 +245,14 @@ struct Splash : Dialog {
         } else if (job && (msg==update_result || msg==presented || (msg==WM_TIMER && wp==1))) {
             // The new window can be visible before ShellExecuteEx returns.
             // Only the worker can authorize quitting, never a window message.
-            if (waiting && msg==presented) painted=true;
+            if (waiting && msg==presented) {
+                if (wp) { // setup refused and shows why; this SKey stays
+                    takeExpectedUpdate();
+                    EndDialog(w,IDCANCEL);
+                    return true;
+                }
+                painted=true;
+            }
             if (!job->done) return true;
             if (job->launched==ERROR_SUCCESS) {
                 if (painted || msg==WM_TIMER || !SetTimer(w,1,5000,nullptr)) EndDialog(w,IDOK);
