@@ -122,10 +122,11 @@ struct Splash : Dialog {
     }
     void selected(UINT_PTR step) {
         location.assign(choice,wcsnlen(choice,MAX_PATH));
-        status=step==7?L"Chọn ổ NTFS cố định, không dùng liên kết.":
-               step==8?L"Thư mục thiếu bảo vệ. Thử vị trí trên.":
-               step==9?L"Thư mục SKey đã có tệp. Hãy chọn chỗ khác.":
-               step==10?L"Không tạo được thư mục. Hãy chọn chỗ khác.":L"";
+        status=step==7?L"Chỉ cài được trên ổ NTFS trong máy.":
+               step==8?L"Thư mục đó không đủ an toàn.":
+               step==9?L"Ở đó đã có thư mục SKey khác.":
+               step==10?L"Không tạo được thư mục ở đó.":L"";
+        if (!status.empty()) status+=L" Bạn có thể dùng chỗ trên.";
         SetWindowTextW(wnd,(L"Cài đặt SKey · "+location+L" "+status).c_str());
         NotifyWinEvent(EVENT_OBJECT_NAMECHANGE,wnd,OBJID_WINDOW,CHILDID_SELF);
         pending=false;

@@ -62,12 +62,17 @@ Var existing
 
 ; '?' previews, '+' creates with a protected DACL, '=' revalidates.
 ; Never use a destination if the checker failed to start.
+; Windows itself guards Program Files. Files left there by an earlier SKey,
+; or permissions a PC owner changed, must not block an install or update.
 !macro CheckLocation mode
-  StrCpy $1 4
-  ClearErrors
-  ExecWait '"$PLUGINSDIR\skey_path.exe" ${mode} "$INSTDIR"' $1
-  IfErrors 0 +2
+  StrCpy $1 0
+  ${If} $INSTDIR != "$PROGRAMFILES64\SKey"
     StrCpy $1 4
+    ClearErrors
+    ExecWait '"$PLUGINSDIR\skey_path.exe" ${mode} "$INSTDIR"' $1
+    IfErrors 0 +2
+      StrCpy $1 4
+  ${EndIf}
 !macroend
 
 ; No pathname from a window message. Only the elevated UI can duplicate

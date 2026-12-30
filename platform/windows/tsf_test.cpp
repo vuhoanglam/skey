@@ -1,6 +1,7 @@
 // Real service, registration-free COM host. Dynamic ranges track replacement
 // and caret gravity independently of SKey's state and edit plans.
 #include "host.hpp"
+#include "resources.h"
 #include "settings.hpp"
 #include <algorithm>
 #include <cstdio>
@@ -329,6 +330,29 @@ static void run(const std::string &test) {
         h.type("as");
         CHECK(h.press(27) && h.text==L"as");
         CHECK(!h.press(27) && !h.live() && !h.press(27));
+    } else if (test=="fields") {
+        // SKey's own page: only the text of a macro takes Vietnamese. Its fields
+        // share one context, so nothing announces the move from one to another.
+        WNDCLASSW wc{};
+        wc.lpfnWndProc=DefWindowProcW;
+        wc.hInstance=GetModuleHandleW(nullptr);
+        wc.lpszClassName=companion_class;
+        CHECK(RegisterClassW(&wc));
+        HWND top=CreateWindowW(companion_class,L"",WS_POPUP|WS_VISIBLE,0,0,99,99,nullptr,nullptr,wc.hInstance,nullptr);
+        auto field=[&](int id) {
+            return CreateWindowW(L"EDIT",L"",WS_CHILD|WS_VISIBLE,0,0,9,9,top,
+                                 reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),wc.hInstance,nullptr);
+        };
+        HWND name=field(I_NAME),body=field(I_VALUE);
+        SetFocus(name);
+        CHECK(body && GetFocus()==name && h.keys->OnSetFocus(TRUE)==S_OK);
+        h.type("as ");
+        SetFocus(body);
+        h.type("as ");
+        SetFocus(name);
+        h.type("dd");
+        CHECK(h.text==L"as á dd");
+        DestroyWindow(top);
     } else if (test=="backend") {
         h.type("a");
         CHECK(Preferences::read().saveBackend(InputBackend::Hook));
@@ -353,28 +377,35 @@ static void run(const std::string &test) {
         CHECK(p.save() && p.replaceMacros({{L"tm",L"test"}}));
         p.toggleKey=MAKEWORD(0,HOTKEYF_CONTROL|HOTKEYF_ALT);
         CHECK(p.saveShortcuts());
-        auto chord=[&](bool right,bool cancel) {
+        // Ctrl stays down. Every tap of Alt fires once, on its release.
+        auto chord=[&](bool right,bool cancel,int taps=1) {
             BYTE keys[256]{};
+            auto release=[&](int vk) {
+                BOOL route=FALSE,eat=FALSE;
+                CHECK(SetKeyboardState(keys) && h.keys->OnTestKeyUp(&h,vk,0,&route)==S_OK);
+                if (route) CHECK(h.keys->OnKeyUp(&h,vk,0,&eat)==S_OK && !eat);
+            };
             keys[VK_CONTROL]=0x80;
             CHECK(SetKeyboardState(keys) && !h.press(VK_CONTROL));
-            keys[VK_MENU]=keys[right?VK_RMENU:VK_LMENU]=0x80;
-            CHECK(SetKeyboardState(keys) && !h.press(VK_MENU));
-            if (cancel) CHECK(!h.press('q'));
-            for (int vk:{VK_CONTROL,VK_MENU}) {
-                keys[vk]=0;
-                if (vk==VK_MENU) keys[VK_RMENU]=keys[VK_LMENU]=0;
-                CHECK(SetKeyboardState(keys));
-                BOOL route=FALSE,eat=FALSE;
-                CHECK(h.keys->OnTestKeyUp(&h,vk,0,&route)==S_OK);
-                if (route) CHECK(h.keys->OnKeyUp(&h,vk,0,&eat)==S_OK && !eat);
-                if (vk==VK_CONTROL) CHECK(Preferences::read().enabled);
+            for (bool enabled=Preferences::read().enabled;taps;--taps) {
+                keys[VK_MENU]=keys[right?VK_RMENU:VK_LMENU]=0x80;
+                CHECK(SetKeyboardState(keys) && !h.press(VK_MENU));
+                CHECK(Preferences::read().enabled==enabled);
+                if (cancel) CHECK(!h.press('q'));
+                keys[VK_MENU]=keys[VK_RMENU]=keys[VK_LMENU]=0;
+                release(VK_MENU);
+                enabled=Preferences::read().enabled;
             }
+            const bool enabled=Preferences::read().enabled;
+            keys[VK_CONTROL]=0;
+            release(VK_CONTROL);
+            CHECK(Preferences::read().enabled==enabled);
         };
         chord(true,false);
         CHECK(Preferences::read().enabled);
         chord(false,true);
         CHECK(Preferences::read().enabled);
-        chord(false,false);
+        chord(false,false,3);
         CHECK(!Preferences::read().enabled);
         p.restoreKey=p.toggleKey;
         p.toggleKey=Preferences::defaultToggle;

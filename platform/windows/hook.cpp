@@ -66,10 +66,11 @@ void HookEngine::reset() {
 void HookEngine::focus(Preferences next, const std::wstring &exe, bool changedFocus) {
     // A settings notification following a shortcut can precede its key-up.
     const DWORD down=held;
+    const WORD chord=armed;
     prefs=std::move(next);
     inlineSuggestions=selectsCompletion(exe);
     reset();
-    if (!changedFocus) held=down;
+    if (!changedFocus) { held=down; armed=chord; }
 }
 void HookEngine::mouse(WPARAM message) {
     switch (message) {
@@ -103,7 +104,7 @@ bool HookEngine::plan(UINT vk, uint32_t scalar, const BYTE *keys, bool releasing
          (scalar==SK_BACKSPACE && erase==1 && !edit.insert_count))) return false;
     WORD release[4]{};
     bool hasAlt=false;
-    const unsigned relCount=erase ? heldCtrlAlt(keys,release,hasAlt) : 0;
+    const unsigned relCount=erase || edit.insert_count ? heldCtrlAlt(keys,release,hasAlt) : 0;
     if (relCount) {
         if (hasAlt) batch.pair(altMaskVk);
         for (unsigned i=0;i<relCount;++i) batch.key(release[i],true);
@@ -193,7 +194,7 @@ bool HookEngine::dispatch(const KBDLLHOOKSTRUCT &event, const BYTE *keys, HKL la
 namespace hook {
 namespace {
 HookEngine engine;
-HWND window=nullptr, foreground=nullptr;
+HWND window=nullptr, foreground=nullptr, field=nullptr;
 HHOOK keyboardHook=nullptr, mouseHook=nullptr;
 HWINEVENTHOOK focusHook=nullptr, foregroundHook=nullptr;
 std::wstring app;
@@ -245,7 +246,8 @@ LRESULT CALLBACK keyboard(int code, WPARAM message, LPARAM data) {
             resetComposition();
         return CallNextHookEx(nullptr,code,message,data);
     }
-    if (GetForegroundWindow()!=foreground) invalidate();
+    // The fields of SKey's own window differ. Focus events arrive too late.
+    if (GetForegroundWindow()!=foreground || (foreground==window && GetFocus()!=field)) invalidate();
     if (!pending && foreground && !engine.prefs.excluded) {
         BYTE keys[256]{};
         for (int vk:{VK_SHIFT,VK_LSHIFT,VK_RSHIFT,VK_MENU,VK_LMENU,VK_RMENU,
@@ -283,12 +285,13 @@ void refresh(const ForegroundApp &target) {
     const bool changedFocus=pending || target.window!=foreground;
     if (!changedFocus && engine.prefs.version==revision()) return;
     foreground=target.window;
+    field=GetFocus();
     app=target.exe;
     auto prefs=Preferences::readForApp(app,target.path);
     DWORD pid=0;
     GetWindowThreadProcessId(foreground,&pid);
     if (app.empty()) prefs.excluded=true;
-    else if (pid==GetCurrentProcessId()) composeInside(prefs,GetFocus());
+    else if (pid==GetCurrentProcessId()) composeInside(prefs,field);
     engine.focus(std::move(prefs),app,changedFocus);
     syncMouse();
     pending=false;

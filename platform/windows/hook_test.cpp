@@ -92,7 +92,8 @@ struct Keyboard {
                     text.append(out,out+n);
                 }
             } else {
-                CHECK(ev.ki.dwFlags==KEYEVENTF_UNICODE);
+                // With Alt down this becomes a menu key, with Ctrl a shortcut.
+                CHECK(ev.ki.dwFlags==KEYEVENTF_UNICODE && !ctrlDown() && !altDown());
                 selection.clear();
                 text+=ev.ki.wScan;
             }
@@ -263,6 +264,7 @@ int main(int argc,char **argv) {
             k.keys[VK_SHIFT]=0;
             CHECK(!k.send(VK_SHIFT) && !e.toggled);
             k.keys[VK_SHIFT]=0x80;
+            e.focus(e.prefs,L"editor.exe",false); // the previous tap has just been saved
             CHECK(!k.send(VK_SHIFT,LLKHF_UP) && e.toggled && e.prefs.enabled==enabled);
         }
         k.keys[VK_SHIFT]=0;
@@ -349,6 +351,18 @@ int main(int argc,char **argv) {
             CHECK(!k.send(first==VK_SHIFT?VK_LCONTROL:VK_SHIFT,LLKHF_UP) && !e.batch.count);
             k.keys[VK_CONTROL]=k.keys[VK_LCONTROL]=k.keys[VK_SHIFT]=0;
         }
+        // Nothing to delete, only a letter to add back. It must not arrive with Alt down.
+        e.prefs.restoreKey=MAKEWORD(0,HOTKEYF_ALT|HOTKEYF_SHIFT);
+        k.text.clear();
+        e.reset();
+        k.type("ass");
+        CHECK(k.text==L"as");
+        k.keys[VK_MENU]=k.keys[VK_LMENU]=k.keys[VK_SHIFT]=0x80;
+        CHECK(!k.send(VK_SHIFT) && !k.send(VK_SHIFT,LLKHF_UP) && e.batch.count>0);
+        k.applyBatch();
+        CHECK(k.text==L"ass");
+        k.keys[VK_MENU]=k.keys[VK_LMENU]=k.keys[VK_SHIFT]=0;
+        e.reset();
         // Repaired word ended by an AltGr character (`bafc` + AltGr+E -> `@`):
         // AltGr must be released for VK_BACK, then restored BEFORE re-sending `E` so `@` survives.
         k.text.clear();

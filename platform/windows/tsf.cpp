@@ -149,7 +149,8 @@ class Service final : public ITfTextInputProcessorEx, public ITfCompositionSink,
     Ref<ITfRange> anchor_;
     Preferences settings_;
     std::wstring app_;
-    HWND companion_=nullptr;
+    HWND companion_=nullptr, focus_=nullptr;
+    bool inside_ = false; // on the thread of SKey's own window
     bool initialized_ = false;
     sk_state state_{};
     sk_macro macro_{};
@@ -236,6 +237,8 @@ class Service final : public ITfTextInputProcessorEx, public ITfCompositionSink,
             if (companion) composeInside(settings_,focus);
             sk_init_options(&state_,settings_.coreMethod(),settings_.modern);
             companion_=FindWindowW(companion_class,nullptr);
+            focus_=focus;
+            inside_=GetWindowThreadProcessId(companion_,nullptr)==GetCurrentThreadId();
             if (companion_) PostMessageW(companion_,tray_changed,0,0);
         } catch (const std::bad_alloc &) {
             initialized_=false;
@@ -244,7 +247,8 @@ class Service final : public ITfTextInputProcessorEx, public ITfCompositionSink,
     }
     bool active(ITfContext *ctx) {
         if (!ctx || pending_ || !keys_.p) return false;
-        if (settings_.version!=revision()) refresh();
+        // Edit controls of one thread share a context: no focus callback between them.
+        if (settings_.version!=revision() || (inside_ && GetFocus()!=focus_)) refresh();
         if (context_.p && context_.p!=ctx) reset();
         if (!settings_.version && companion_ && GetPropW(companion_,hookProperty)) {
             if (context_.p || armed_!=Command::None) reset();
@@ -600,7 +604,7 @@ public:
         if (!eat) return E_POINTER;
         *eat = FALSE;
         if (!(modifier(vk) & armedMods_) || !active(ctx) || armed_==Command::None) return S_OK;
-        if (pressedModifiers() & armedMods_) return S_OK;
+        // The first release fires. Holding Ctrl and tapping Shift toggles every time.
         const Command action = std::exchange(armed_, Command::None);
         try {
             BOOL handled = FALSE;
