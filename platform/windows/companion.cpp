@@ -112,6 +112,15 @@ std::wstring value(HWND edit) {
     return text;
 }
 
+std::wstring adminArgs(DWORD pid,bool visible,bool minimized) {
+    return (visible && !minimized?L"--handoff=":L"--tray --handoff=")+std::to_wstring(pid);
+}
+
+bool handoffFrom(const std::wstring &command,DWORD pid) {
+    const auto token=L"--handoff="+std::to_wstring(pid);
+    return command==token || command==L"--tray "+token;
+}
+
 // One layout drives painting, hit testing and keyboard navigation.
 struct Flyout {
     static constexpr wchar_t className[]=L"SKey.Flyout";
@@ -140,9 +149,10 @@ struct Flyout {
     int offset() const { return context.empty()?0:contextHeight; }
     int height() const { return 472+offset(); }
     int px(int n) const { return MulDiv(n,static_cast<int>(dpi),96); }
-    Placement item(int i) const {
+    Placement item(int i,bool admin) const {
         auto r=items[i];
         if (r.y>=244) r.y+=offset();
+        if (r.command==RunAdmin && admin) r.name=L"Đã bật Admin";
         return r;
     }
     void position(UINT scale);
@@ -274,7 +284,6 @@ struct App {
             prefs=Preferences::read();
             startup=Startup{}.enabled();
             admin=elevated();
-            EnableWindow(child[AdminSwitch],!admin);
         }
         reset();
         settle();
@@ -566,9 +575,13 @@ struct App {
             return;
         }
         if (id==RunAdmin) {
-            if (testing || admin) return;
+            if (testing) return;
+            if (admin) {
+                inform(win,L"SKey đang chạy với quyền Admin. Thoát SKey rồi mở lại để tắt.");
+                return;
+            }
             const auto path=executable();
-            const auto args=L"--tray --handoff="+std::to_wstring(GetCurrentProcessId());
+            const auto args=adminArgs(GetCurrentProcessId(),IsWindowVisible(win)!=FALSE,IsIconic(win)!=FALSE);
             SHELLEXECUTEINFOW request{};
             request.cbSize=sizeof(request);
             request.fMask=SEE_MASK_NOASYNC|SEE_MASK_FLAG_NO_UI;
@@ -803,7 +816,6 @@ bool App::selectable(int index) const {
     case Vietnamese: case English: return !tray.effective.forced;
     case AppRule: return !fly.context.empty();
     case CheckUpdate: return !checking;
-    case RunAdmin: return !admin;
     default: return true;
     }
 }
@@ -811,7 +823,7 @@ bool App::selectable(int index) const {
 int App::flyoutHit(LPARAM point) const {
     const int x=GET_X_LPARAM(point),y=GET_Y_LPARAM(point);
     for (int i=0;i<Flyout::count;++i) {
-        const auto r=fly.item(i);
+        const auto r=fly.item(i,admin);
         if (x>=fly.px(r.x) && x<fly.px(r.x+r.w) && y>=fly.px(r.y) && y<fly.px(r.y+r.h) &&
             selectable(i)) return i;
     }
@@ -920,7 +932,7 @@ void App::paintFlyout(Paint &c) const {
     c.box(14,122,284,38,11,p.well);
     c.box(14,244+fly.offset(),284,152,14,p.card);
     for (int i=0;i<Flyout::count;++i) {
-        const auto r=fly.item(i);
+        const auto r=fly.item(i,admin);
         const int id=r.command,x=r.x,y=r.y,w=r.w,h=r.h,cx=x+w/2,cy=y+h/2;
         const bool hot=i==fly.hot || i==fly.focus;
         const bool down=hot && i==fly.pressedItem;
@@ -954,13 +966,11 @@ void App::paintFlyout(Paint &c) const {
             c.text(fly.context.c_str(),x+4,y,w-32,h,13,tray.effective.excluded?p.amber:p.muted);
             c.symbol(Glyph::Next,x+w-18,cy,10,p.muted);
         } else if (id==OpenPage+MainPage || id==RunAdmin || id==Quit) {
-            const bool disabled=id==RunAdmin && admin;
-            const Ink ink=disabled?p.muted:p.ink;
             radius=12;
             if (hot) c.box(x+3,y-2,w-6,h,radius,lift);
-            c.symbol(id==OpenPage+MainPage?Glyph::Gear:id==RunAdmin?Glyph::Shield:Glyph::Power,cx,y+16,17,ink);
+            c.symbol(id==OpenPage+MainPage?Glyph::Gear:id==RunAdmin?Glyph::Shield:Glyph::Power,cx,y+16,17,p.ink);
             if (id==OpenPage+MainPage && !available.version.empty()) c.dot(REAL(cx+8),REAL(y+9),3.5f,p.amber);
-            c.text(disabled?L"Admin ✓":r.name,x,y+27,w,24,13,ink,false,StringAlignmentCenter);
+            c.text(r.name,x,y+27,w,24,13,p.ink,false,StringAlignmentCenter);
         } else {
             const bool update=id==CheckUpdate && !available.version.empty();
             if (update) c.box(x+4,y+3,w-8,h-6,radius,faint(p.amber,0x2e));
@@ -1100,8 +1110,10 @@ void App::button(Paint &c,int id,UINT flags) const {
             if (hot) c.box(x,5,w,28,8,p.hover);
             c.text(key.c_str(),x,5,w,27,13,p.ink,true,StringAlignmentCenter);
             if (!start) break;
+            constexpr int gap=22;
+            c.text(L"+",x-gap,5,gap,27,13,p.muted,false,StringAlignmentCenter);
             end=plus;
-            right=static_cast<size_t>(x-6);
+            right=static_cast<size_t>(x-gap);
         }
     } else {
         const bool danger=id==ClosePanel && hot;
@@ -1248,6 +1260,11 @@ LRESULT CALLBACK App::proc(HWND wnd,UINT msg,WPARAM w,LPARAM l) {
         return 0;
     }
     switch (msg) {
+    case WM_GETMINMAXINFO:
+        if (!a->testing) return DefWindowProcW(wnd,msg,w,l);
+        // The hidden window must fit the 192 DPI test even on a small screen.
+        reinterpret_cast<MINMAXINFO *>(l)->ptMaxTrackSize={2*width,2*height};
+        return 0;
     case WM_NCCALCSIZE:
         // The initial calculation passes a RECT (w == FALSE), subsequent
         // resizes pass NCCALCSIZE_PARAMS. Both must retain the full bounds.
@@ -1731,10 +1748,17 @@ bool App::checkFlyout() {
         if (prefs.flags()!=0 || prefs.macros || prefs.remember) return false;
         admin=true;
         tray.effective.forced=true;
-        if (hit(150,466)!=-1 || hit(118,72)!=-1) return false;
+        const int shield=hit(150,466);
+        if (shield<0 || fly.item(shield,admin).command!=RunAdmin ||
+            lstrcmpW(fly.item(shield,admin).name,L"Đã bật Admin") || hit(118,72)!=-1) return false;
+        fly.focus=hit(56,466);
+        SendMessageW(fly.wnd,WM_KEYDOWN,VK_RIGHT,0);
+        if (fly.focus!=shield || !IsWindowEnabled(child[AdminSwitch]) || !on(AdminSwitch)) return false;
+        fly.focus=-1;
         admin=false;
         tray.effective.forced=false;
-        if (hit(150,466)<0 || hit(118,72)<0) return false;
+        if (hit(150,466)!=shield || lstrcmpW(fly.item(shield,admin).name,L"Chạy Admin") ||
+            hit(118,72)<0) return false;
         for (int mode:{Light,Dark}) {
             click(mode);
             auto pixel=[&](const Shot &shot,int x,int y) { return shot.at(fly.px(x),fly.px(y)); };
@@ -1791,6 +1815,12 @@ bool App::checkWindow() {
         SendMessageW(win,WM_COMMAND,MAKEWPARAM(base+id,BN_CLICKED),reinterpret_cast<LPARAM>(child[id]));
     };
     if (!testing || page!=MainPage || !value(child[Sample]).empty() || (!tip && !tooltips())) return false;
+    if (adminArgs(12,true,false)!=L"--handoff=12" || adminArgs(12,true,true)!=L"--tray --handoff=12" ||
+        adminArgs(12,false,false)!=L"--tray --handoff=12") return false;
+    for (const std::wstring prefix:{L"--handoff=",L"--tray --handoff="}) {
+        if (!handoffFrom(prefix+L"12",12) || handoffFrom(prefix+L"123",12) ||
+            handoffFrom(prefix+L"12",123) || handoffFrom(prefix+L"12 --show",12)) return false;
+    }
     RECT client{};
     GetClientRect(win,&client);
     if (client.right!=px(width) || client.bottom!=px(height)) return false;
@@ -2009,11 +2039,17 @@ bool App::checkWindow() {
     SendMessageW(win,WM_CHANGEUISTATE,MAKEWPARAM(UIS_CLEAR,UISF_HIDEFOCUS),0);
     SetFocus(child[TypeVietnamese]);
     const UINT original=dpi;
+    // Model a small monitor even on a large CI display.
+    MINMAXINFO limits{};
+    limits.ptMaxTrackSize={1366,768};
+    SendMessageW(win,WM_GETMINMAXINFO,0,reinterpret_cast<LPARAM>(&limits));
+    if (limits.ptMaxTrackSize.x<2*width || limits.ptMaxTrackSize.y<2*height) return false;
     for (UINT scale:{96u,120u,144u,192u}) {
         dpi=scale;
         position();
         const RECT size=frame();
-        SetWindowPos(win,nullptr,0,0,size.right,size.bottom,SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);
+        if (!SetWindowPos(win,nullptr,0,0,size.right,size.bottom,SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE) ||
+            !GetClientRect(win,&client) || client.right!=size.right || client.bottom!=size.bottom) return false;
         for (int theme:{Light,Dark}) {
             click(theme);
             if (dark!=(theme==Dark)) return false;
@@ -2056,7 +2092,7 @@ int run(HINSTANCE instance,int display,const std::wstring &command) {
         // the original message loop. Let that instance remove its hook first.
         DWORD pid=0;
         if (opened && GetWindowThreadProcessId(opened,&pid) &&
-            command==L"--tray --handoff="+std::to_wstring(pid) && elevated()) {
+            handoffFrom(command,pid) && elevated()) {
             if (HANDLE original=OpenProcess(SYNCHRONIZE,FALSE,pid)) {
                 WaitForSingleObject(original,10000);
                 CloseHandle(original);
