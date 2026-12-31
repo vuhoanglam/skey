@@ -17,9 +17,9 @@ using namespace sk_win;
 constexpr wchar_t version[]=L"0.6.2";
 // The sidebar ends at side, pages start below strip and cards at inset.
 constexpr int width=794,height=560,side=216,strip=60;
-constexpr int inset=side+20,cardWidth=width-20-inset;
+constexpr int inset=side+24,cardWidth=width-24-inset;
 // Shortcuts and tone marks, then the switches in two columns.
-constexpr int rowsTop=172,rowHeight=44,switchTop=rowsTop+3*rowHeight+12,column=cardWidth/2;
+constexpr int rowsTop=172,rowHeight=44,switchTop=rowsTop+3*rowHeight+12,column=(cardWidth-56)/2;
 // Everyday settings share the first page. Only what needs a table or room to
 // type has a page of its own.
 enum Page { MainPage, MacrosPage, AppsPage, PreviewPage, AboutPage, AnyPage };
@@ -56,33 +56,33 @@ struct Placement {
     Page page=AnyPage;
 };
 constexpr Placement layout[Count] = {
-    {10,72,196,36,pages[0].name}, {10,112,196,36,pages[1].name}, {10,152,196,36,pages[2].name},
-    {10,192,196,36,pages[3].name}, {10,232,196,36,pages[4].name},
-    {14,508,44,34,L"Theo hệ thống",System}, {58,508,44,34,L"Sáng",Light}, {102,508,44,34,L"Tối",Dark},
-    {236,64,131,38,L"Tiếng Việt",0,MainPage}, {367,64,131,38,L"Tiếng Anh",0,MainPage},
-    {512,64,131,38,L"Hook",UseHook,MainPage}, {643,64,131,38,L"IME",UseTSF,MainPage},
-    {236,114,134,38,L"Telex",SetTelex,MainPage}, {370,114,135,38,L"VNI",SetVni,MainPage},
-    {505,114,134,38,L"Simple Telex 1",SimpleOne,MainPage}, {639,114,135,38,L"Simple Telex 2",SimpleTwo,MainPage},
-    {470,rowsTop+2,288,40,L"Phím chuyển Việt / Anh",0,MainPage},
-    {470,rowsTop+rowHeight+2,288,40,L"Khôi phục từ đang gõ",0,MainPage},
-    {566,rowsTop+2*rowHeight+4,96,36,L"Hòa",0,MainPage}, {662,rowsTop+2*rowHeight+4,96,36,L"Hoà",0,MainPage},
+    {24,72,168,36,pages[0].name}, {24,112,168,36,pages[1].name}, {24,152,168,36,pages[2].name},
+    {24,192,168,36,pages[3].name}, {24,232,168,36,pages[4].name},
+    {24,508,50,34,L"Theo hệ thống",System}, {74,508,50,34,L"Sáng",Light}, {124,508,50,34,L"Tối",Dark},
+    {240,64,120,36,L"Tiếng Việt",0,MainPage}, {360,64,120,36,L"Tiếng Anh",0,MainPage},
+    {490,64,140,36,L"Hook",UseHook,MainPage}, {630,64,140,36,L"IME",UseTSF,MainPage},
+    {240,112,132,36,L"Telex",SetTelex,MainPage}, {372,112,133,36,L"VNI",SetVni,MainPage},
+    {505,112,132,36,L"Simple Telex 1",SimpleOne,MainPage}, {637,112,133,36,L"Simple Telex 2",SimpleTwo,MainPage},
+    {466,rowsTop+2,288,40,L"Phím chuyển Việt / Anh",0,MainPage},
+    {466,rowsTop+rowHeight+2,288,40,L"Khôi phục từ đang gõ",0,MainPage},
+    {562,rowsTop+2*rowHeight+4,96,36,L"Hòa",0,MainPage}, {658,rowsTop+2*rowHeight+4,96,36,L"Hoà",0,MainPage},
     // The switches flow down two columns, see App::at.
-    {0,0,0,0,L"Tự khôi phục từ tiếng Anh",Spelling,MainPage},
+    {0,0,0,0,L"Khôi phục từ tiếng Anh",Spelling,MainPage},
     {0,0,0,0,L"Cho phép F, J, W, Z",FJWZ,MainPage},
     {0,0,0,0,L"Đặt dấu tự do",FreeTone,MainPage},
     {0,0,0,0,L"Gõ tắt",ToggleMacros,MainPage},
     {0,0,0,0,L"Hỗ trợ ô có gợi ý",Suggest,MainPage},
     {0,0,0,0,L"Sửa dấu từ vừa chốt",Resume,MainPage},
-    {0,0,0,0,L"Nhớ V/E theo ứng dụng",ToggleRemember,MainPage},
+    {0,0,0,0,L"Nhớ theo ứng dụng",ToggleRemember,MainPage},
     {0,0,0,0,L"Tắt trong game",ToggleGames,MainPage},
     {0,0,0,0,L"Khởi động cùng Windows",StartWindows,MainPage},
     {0,0,0,0,L"Chạy với quyền Admin",RunAdmin,MainPage},
-    {254,78,452,34,L"Gõ thử",0,PreviewPage},
-    {722,74,40,40,L"Xóa nội dung gõ thử",0,PreviewPage},
-    {638,158,120,36,L"vhlam.com",OpenAuthor,AboutPage},
-    {244,252,522,44,L"Tự động kiểm tra cập nhật",AutoUpdate,AboutPage},
-    {638,304,120,36,L"Kiểm tra…",CheckUpdate,AboutPage},
-    {638,352,120,36,L"Mở GitHub",OpenReleases,AboutPage},
+    {248,78,474,34,L"Gõ thử",0,PreviewPage},
+    {726,74,40,40,L"Xóa nội dung gõ thử",0,PreviewPage},
+    {634,158,120,36,L"vhlam.com",OpenAuthor,AboutPage},
+    {240,252,530,44,L"Tự động kiểm tra cập nhật",AutoUpdate,AboutPage},
+    {634,304,120,36,L"Kiểm tra…",CheckUpdate,AboutPage},
+    {634,352,120,36,L"Mở GitHub",OpenReleases,AboutPage},
     {588,10,104,40,L"Cập nhật",InstallUpdate},
     {700,10,40,40,L"Thu nhỏ"}, {744,10,40,40,L"Đóng"}
 };
@@ -116,33 +116,30 @@ std::wstring value(HWND edit) {
 struct Flyout {
     static constexpr wchar_t className[]=L"SKey.Flyout";
     static constexpr int span=312, contextHeight=32;
-    static constexpr Placement items[]={
-        {264,10,34,34,L"",ToggleTheme},
-        {14,54,69,38,L"V",Vietnamese}, {83,54,69,38,L"E",English},
-        {160,54,69,38,L"Hook",UseHook}, {229,54,69,38,L"IME",UseTSF},
-        {14,122,71,38,L"Telex",SetTelex}, {85,122,71,38,L"VNI",SetVni},
-        {156,122,71,38,L"ST1",SimpleOne}, {227,122,71,38,L"ST2",SimpleTwo},
-        {14,168,86,64,L"Chính tả",Spelling}, {106,168,78,64,L"Gõ tắt",ToggleMacros},
-        {190,168,108,64,L"Theo ứng dụng",ToggleRemember},
-        {14,236,284,32,L"",AppRule},
-        {14,244,284,38,L"Bảng gõ tắt…",OpenPage+MacrosPage}, {14,282,284,38,L"Ứng dụng…",OpenPage+AppsPage},
-        {14,320,284,38,L"Khởi động cùng Windows",StartWindows},
-        {14,358,284,38,L"Kiểm tra cập nhật…",CheckUpdate},
-        {6,410,100,56,L"Cài đặt",OpenPage+MainPage}, {106,410,100,56,L"Chạy Admin",RunAdmin},
-        {206,410,100,56,L"Thoát",Quit}
+    static constexpr Placement items[] = {
+        {268,12,32,32,L"",ToggleTheme},
+        {12,56,144,32,L"Việt",Vietnamese}, {156,56,144,32,L"Anh",English},
+        {12,96,144,32,L"Hook",UseHook}, {156,96,144,32,L"IME",UseTSF},
+        {12,136,288,32,L"",AppRule},
+        {12,144,288,40,L"Chính tả",Spelling}, {12,184,288,40,L"Gõ tắt",ToggleMacros},
+        {12,224,288,40,L"Theo ứng dụng",ToggleRemember},
+        {12,280,288,40,L"Khởi động cùng Windows",StartWindows},
+        {12,320,288,40,L"Chạy với quyền Admin",RunAdmin},
+        {12,360,288,40,L"Kiểm tra cập nhật…",CheckUpdate},
+        {12,416,140,40,L"Cài đặt",OpenPage+MainPage}, {160,416,140,40,L"Thoát",Quit}
     };
     static constexpr int count=static_cast<int>(std::size(items));
     HWND wnd=nullptr;
     POINT anchor{};
     UINT dpi=96;
     int hot=-1, pressedItem=-1, focus=-1;
-    std::wstring context;
+    std::wstring context, app, mode;
     int offset() const { return context.empty()?0:contextHeight; }
-    int height() const { return 472+offset(); }
+    int height() const { return 468+offset(); }
     int px(int n) const { return MulDiv(n,static_cast<int>(dpi),96); }
     Placement item(int i) const {
         auto r=items[i];
-        if (r.y>=244) r.y+=offset();
+        if (r.y>=144) r.y+=offset();
         return r;
     }
     void position(UINT scale);
@@ -403,9 +400,9 @@ struct App {
         int index=0;
         for (int i=SpellingSwitch;i<id;++i) index+=offered(i);
         const int rows=switchRows();
-        r.x=inset+8+index/rows*column;
+        r.x=inset+16+index/rows*(column+24);
         r.y=switchTop+index%rows*rowHeight;
-        r.w=column-16;
+        r.w=column;
         r.h=rowHeight;
         return r;
     }
@@ -568,7 +565,7 @@ struct App {
         if (id==RunAdmin) {
             if (testing || admin) return;
             const auto path=executable();
-            const auto args=L"--tray --handoff="+std::to_wstring(GetCurrentProcessId());
+            const auto args=L"--tray --handoff="+std::to_wstring(GetCurrentProcessId())+L" --show";
             SHELLEXECUTEINFOW request{};
             request.cbSize=sizeof(request);
             request.fMask=SEE_MASK_NOASYNC|SEE_MASK_FLAG_NO_UI;
@@ -778,9 +775,13 @@ void App::openFlyout() {
         reload();
     }
     fly.context.clear();
+    fly.app.clear();
+    fly.mode.clear();
     if (!tray.exe.empty()) {
         const Rule rule=testing?Automatic:ruleFor(tray.exe);
-        fly.context=tray.exe+L" · "+appModes[rule<=Exclude?rule:Automatic];
+        fly.app=tray.exe;
+        fly.mode=appModes[rule<=Exclude?rule:Automatic];
+        fly.context=fly.app+L" · "+fly.mode;
     }
     fly.hot=fly.focus=fly.pressedItem=-1;
     // Move the hidden window onto the target monitor before asking for its DPI.
@@ -911,69 +912,63 @@ LRESULT CALLBACK App::flyoutProc(HWND wnd,UINT msg,WPARAM w,LPARAM l) {
 
 void App::paintFlyout(Paint &c) const {
     c.canvas(Flyout::span,fly.height(),p);
-    c.logo(16,15,24);
-    c.text(L"SKey",50,0,50,54,16,p.ink,true);
-    c.text(version,92,1,80,54,13,p.muted);
-    c.box(14,54,138,38,11,p.well);
-    c.box(160,54,138,38,11,p.well);
-    c.text(L"Kiểu gõ",16,92,190,30,13,p.muted);
-    c.box(14,122,284,38,11,p.well);
-    c.box(14,244+fly.offset(),284,152,14,p.card);
+    c.logo(12,18,20);
+    c.text(L"SKey",40,12,160,32,14,p.ink,true);
+    c.box(12,56,288,32,8,p.well);
+    c.box(12,96,288,32,8,p.well);
+    c.box(12,144+fly.offset(),288,120,12,p.card);
+    c.box(12,280+fly.offset(),288,120,12,p.card);
     for (int i=0;i<Flyout::count;++i) {
         const auto r=fly.item(i);
         const int id=r.command,x=r.x,y=r.y,w=r.w,h=r.h,cx=x+w/2,cy=y+h/2;
         const bool hot=i==fly.hot || i==fly.focus;
         const bool down=hot && i==fly.pressedItem;
         const Ink lift=down?p.card:p.hover;
-        int radius=9;
+        int radius=8;
         if (id==ToggleTheme) {
             if (hot) c.box(x,y,w,h,radius,lift);
             c.symbol(dark?Glyph::Sun:Glyph::Moon,cx,cy,16,p.ink);
-        } else if (id==Vietnamese || id==English || id==UseTSF || id==UseHook ||
-                   (id>=SetTelex && id<=SimpleTwo)) {
+        } else if (id==Vietnamese || id==English || id==UseHook || id==UseTSF) {
             const bool language=id==Vietnamese || id==English;
             const bool on=language ? (id==Vietnamese)==tray.effective.enabled :
-                id==UseHook || id==UseTSF ? (id==UseHook)==(prefs.backend==InputBackend::Hook) :
-                id==SetTelex+prefs.method;
+                                     (id==UseHook)==(prefs.backend==InputBackend::Hook);
             const bool strong=on && language && !tray.effective.forced;
-            if (on) c.raised(x+3,y+3,w-6,h-6,8,p,strong?p.solid:p.raised);
-            c.text(r.name,x,y,w,h,language?15:14,strong?p.onSolid:on || hot?p.ink:p.muted,on,
+            radius=6;
+            if (on) c.box(x+2,y+2,w-4,h-4,radius,strong?p.solid:p.raised);
+            else if (hot) c.box(x+2,y+2,w-4,h-4,radius,lift);
+            c.text(r.name,x,y,w,h-1,14,strong?p.onSolid:on || hot?p.ink:p.muted,on,
                    StringAlignmentCenter);
-        } else if (id==Spelling || id==ToggleMacros || id==ToggleRemember) {
-            const bool on=id==Spelling?prefs.spelling:id==ToggleMacros?prefs.macros:prefs.remember;
-            radius=12;
-            if (on) c.raised(x,y,w,h-1,radius,p,p.raised);
-            else c.box(x,y,w,h,radius,p.card);
-            if (hot) c.box(x,y,w,h-(on?1:0),radius,lift);
-            c.symbol(id==Spelling?Glyph::Write:id==ToggleMacros?Glyph::Flash:Glyph::Apps,cx,y+22,17,
-                     on?p.ink:p.muted);
-            c.text(r.name,x,y+34,w,24,13,on?p.ink:p.muted,on,StringAlignmentCenter);
+        } else if (id==Spelling || id==ToggleMacros || id==ToggleRemember || id==StartWindows) {
+            const bool on=id==Spelling?prefs.spelling:id==ToggleMacros?prefs.macros:
+                         id==ToggleRemember?prefs.remember:startup;
+            if (hot) c.box(x+4,y+2,w-8,h-4,radius,lift);
+            c.text(r.name,x+12,y,w-64,h,14,p.ink);
+            c.toggle(x+w-12-40,y+(h-22)/2,p,on,hot,
+                     id==sliding?GetTickCount()-slideStart:slideDuration);
+        } else if (id==RunAdmin) {
+            if (hot) c.box(x+4,y+2,w-8,h-4,radius,lift);
+            c.text(r.name,x+12,y,w-64,h,14,admin?p.muted:p.ink);
+            c.toggle(x+w-12-40,y+(h-22)/2,p,admin,hot);
+        } else if (id==CheckUpdate) {
+            const bool update=!available.version.empty();
+            if (hot) c.box(x+4,y+2,w-8,h-4,radius,lift);
+            std::wstring label=r.name;
+            if (checking) label=checkingText;
+            else if (update) label=L"Cập nhật "+std::wstring(available.version.begin(),available.version.end());
+            c.text(label.c_str(),x+12,y,w-52,h,14,update?p.amber:p.ink);
+            c.symbol(Glyph::Next,x+w-20,cy,16,update?p.amber:p.muted);
         } else if (id==AppRule) {
             if (fly.context.empty()) continue;
-            if (hot) c.box(x,y+2,w,h-4,radius,lift);
-            c.text(fly.context.c_str(),x+4,y,w-32,h,13,tray.effective.excluded?p.amber:p.muted);
-            c.symbol(Glyph::Next,x+w-18,cy,10,p.muted);
-        } else if (id==OpenPage+MainPage || id==RunAdmin || id==Quit) {
-            const bool disabled=id==RunAdmin && admin;
-            const Ink ink=disabled?p.muted:p.ink;
-            radius=12;
-            if (hot) c.box(x+3,y-2,w-6,h,radius,lift);
-            c.symbol(id==OpenPage+MainPage?Glyph::Gear:id==RunAdmin?Glyph::Shield:Glyph::Power,cx,y+16,17,ink);
-            if (id==OpenPage+MainPage && !available.version.empty()) c.dot(REAL(cx+8),REAL(y+9),3.5f,p.amber);
-            c.text(disabled?L"Admin ✓":r.name,x,y+27,w,24,13,ink,false,StringAlignmentCenter);
-        } else {
-            const bool update=id==CheckUpdate && !available.version.empty();
-            if (update) c.box(x+4,y+3,w-8,h-6,radius,faint(p.amber,0x2e));
-            if (hot) c.box(x+4,y+3,w-8,h-6,radius,lift);
-            const Ink ink=update?p.amber:selectable(i)?p.ink:p.muted;
-            c.symbol(id==OpenPage+MacrosPage?Glyph::Flash:id==OpenPage+AppsPage?Glyph::Apps:
-                     id==StartWindows?Glyph::Play:Glyph::Sync,x+22,cy,15,update?p.amber:p.muted);
-            std::wstring label=r.name;
-            if (id==CheckUpdate && checking) label=checkingText;
-            else if (update) label=L"Cập nhật v"+std::wstring(available.version.begin(),available.version.end());
-            c.text(label.c_str(),x+42,y,w-(id==StartWindows?94:74),h,14,ink,update);
-            if (id==StartWindows) c.toggle(x+w-52,cy-11,p,startup,false);
-            else c.symbol(Glyph::Next,x+w-18,cy,10,update?p.amber:p.muted);
+            if (hot) c.box(x+4,y+2,w-8,h-4,radius,lift);
+            c.text(fly.app.c_str(),x+12,y,w-148,h,14,tray.effective.excluded?p.amber:p.ink);
+            c.text(fly.mode.c_str(),x+72,y,w-100,h,12,p.muted,false,StringAlignmentFar);
+            c.symbol(Glyph::Next,x+w-20,cy,16,p.muted);
+        } else if (id==OpenPage+MainPage || id==Quit) {
+            const bool primary=id==OpenPage+MainPage;
+            if (primary) c.box(x,y,w,h,radius,p.solid);
+            else c.box(x,y,w,h,radius,p.raised);
+            if (hot) c.box(x,y,w,h,radius,primary?0x1e808080:p.hover);
+            c.text(r.name,x,y,w,h-1,14,primary?p.onSolid:p.ink,primary,StringAlignmentCenter);
         }
         if (i==fly.focus) c.focus(x,y,w,h,radius,p.ink);
     }
@@ -981,42 +976,36 @@ void App::paintFlyout(Paint &c) const {
 
 void App::scene(Paint &c) const {
     c.canvas(width,height,p,side);
-    c.logo(22,17,26);
-    c.text(L"SKey",58,0,140,60,17,p.ink,true);
-    c.text(version,106,1,90,60,13,p.muted);
+    c.logo(24,18,24);
+    c.text(L"SKey",56,12,120,32,14,p.ink,true);
+    c.text(version,56,32,120,18,12,p.muted);
     c.text(pages[page].name,inset,0,340,strip,18,p.ink,true);
     auto group=[&](const wchar_t *title,int y,int rows,int row) {
-        c.text(title,inset+4,y-34,cardWidth,34,14,p.muted);
-        c.box(inset,y,cardWidth,rows*row,16,p.card);
-        for (int i=1;i<rows;++i) c.divider(inset+16,y+i*row,cardWidth-32,p.line);
+        c.text(title,inset+16,y-34,cardWidth-32,34,13,p.muted);
+        c.box(inset,y,cardWidth,rows*row,12,p.card);
     };
     auto label=[&](const wchar_t *text,int y,int h=48) { c.text(text,inset+16,y,300,h,14,p.ink); };
     if (page==MainPage) {
-        c.box(inset,rowsTop,cardWidth,3*rowHeight,16,p.card);
-        c.divider(inset+16,rowsTop+rowHeight,cardWidth-32,p.line);
-        c.divider(inset+16,rowsTop+2*rowHeight,cardWidth-32,p.line);
+        c.box(inset,rowsTop,cardWidth,3*rowHeight,12,p.card);
         label(layout[ChordButton].name,rowsTop,rowHeight);
         label(layout[RestoreButton].name,rowsTop+rowHeight,rowHeight);
         label(L"Đặt dấu",rowsTop+2*rowHeight,rowHeight);
         const int rows=switchRows();
-        c.box(inset,switchTop,cardWidth,rows*rowHeight,16,p.card);
-        for (int i=1;i<rows;++i) for (int col:{0,1}) if (col*rows+i<switchCount())
-            c.divider(inset+16+col*column,switchTop+i*rowHeight,column-32,p.line);
+        c.box(inset,switchTop,cardWidth,rows*rowHeight,12,p.card);
     } else if (page==AboutPage) {
-        c.box(inset,64,cardWidth,136,16,p.card);
-        c.divider(inset+16,152,cardWidth-32,p.line);
-        c.logo(inset+16,80,56);
-        c.text((std::wstring(L"SKey ")+version).c_str(),inset+90,81,300,30,20,p.ink,true);
-        c.text(L"Bộ gõ tiếng Việt cho Windows và macOS · Telex và VNI",inset+91,109,420,24,14,p.muted);
-        label(L"Tác giả",152);
-        c.text(L"Vu Hoang Lam",inset+91,152,300,48,14,p.ink);
+        c.box(inset,64,cardWidth,136,12,p.card);
+        c.logo(inset+16,84,48);
+        c.text((std::wstring(L"SKey ")+version).c_str(),inset+80,80,300,30,18,p.ink,true);
+        c.text(L"Bộ gõ tiếng Việt cho Windows và macOS",inset+80,108,420,24,13,p.muted);
+        label(L"Tác giả",148);
+        c.text(L"Vu Hoang Lam",inset+91,148,300,44,14,p.ink);
         group(L"Phiên bản",250,3,48);
         label(available.version.empty()?L"Kiểm tra bản mới":
               (L"Đã có "+available.label()).c_str(),298);
         label(L"Trang phát hành",346);
     } else if (page==PreviewPage) {
-        c.box(inset,64,cardWidth,60,16,p.field);
-        if (GetFocus()==child[Sample]) c.focus(inset,64,cardWidth,60,16,p.muted);
+        c.box(inset,64,cardWidth,60,12,p.field);
+        if (GetFocus()==child[Sample]) c.focus(inset,64,cardWidth,60,12,p.muted);
         const std::wstring raw=!prefs.enabled?L"Bộ gõ đang tắt":
             !hint.empty()?L"Phím đã gõ   "+hint:
             prefs.coreMethod()==SK_TELEX?L"Ví dụ   tieengs Vieetj  →  tiếng Việt":
@@ -1029,7 +1018,7 @@ void App::scene(Paint &c) const {
             {L"ă",L"aw",L"a8"}, {L"â",L"aa",L"a6"}, {L"ê",L"ee",L"e6"},
             {L"ô",L"oo",L"o6"}, {L"ơ",L"ow",L"o7"}, {L"ư",L"uw",L"u7"}
         };
-        c.box(inset,176,cardWidth,348,16,p.card);
+        c.box(inset,176,cardWidth,348,12,p.card);
         // The column of the active method reads first.
         const Ink telex=prefs.coreMethod()==SK_TELEX?p.ink:p.muted;
         const Ink vni=prefs.coreMethod()==SK_VNI?p.ink:p.muted;
@@ -1057,11 +1046,11 @@ void App::button(Paint &c,int id,UINT flags) const {
     if (id<AnyPage) {
         if (id==page) c.raised(1,1,r.w-2,r.h-3,radius,p,p.raised);
         else if (hot) c.box(1,1,r.w-2,r.h-3,radius,p.hover);
-        c.symbol(pages[id].icon,20,17,16,id==page || hot?p.ink:p.muted);
-        c.text(r.name,40,0,r.w-44,r.h-2,14,p.ink,id==page);
+        c.symbol(pages[id].icon,20,r.h/2,20,id==page || hot?p.ink:p.muted);
+        c.text(r.name,44,0,r.w-52,r.h-1,14,p.ink,id==page);
     } else if (switches(id)) {
-        c.text(r.name,8,0,r.w-56,r.h,14,p.ink);
-        c.toggle(r.w-48,r.h/2-11,p,on(id),hot,id==sliding?GetTickCount()-slideStart:slideDuration);
+        c.text(r.name,16,0,r.w-64,r.h,13,p.ink);
+        c.toggle(r.w-16-40,r.h/2-11,p,on(id),hot,id==sliding?GetTickCount()-slideStart:slideDuration);
     } else if (track(id).count) {
         const auto group=track(id);
         const auto &from=layout[group.first],&to=layout[group.first+group.count-1];
@@ -1085,7 +1074,7 @@ void App::button(Paint &c,int id,UINT flags) const {
         const bool waiting=recording==id;
         const WORD keys=waiting && held?recorded:chord(id);
         const auto chord=chordName(keys);
-        if (waiting) c.box(0,3,r.w,34,9,p.well);
+        if (waiting) c.box(0,3,r.w,34,8,p.well);
         if (waiting && (!held || clash)) c.text(clash?L"Trùng phím kia, nhấn phím khác":L"Nhấn phím mới…",
             12,0,r.w-24,r.h,14,clash?p.amber:p.muted);
         else if (!keys) c.text(chord.c_str(),0,0,r.w-(waiting?12:0),r.h,14,hot?p.ink:p.muted,false,StringAlignmentFar);
@@ -1096,12 +1085,14 @@ void App::button(Paint &c,int id,UINT flags) const {
             const auto key=chord.substr(start,end-start);
             const int w=std::max<int>(30,c.measure(key.c_str(),13,true).cx+20);
             const int x=static_cast<int>(right)-w;
-            c.raised(x,5,w,28,8,p,p.raised);
-            if (hot) c.box(x,5,w,28,8,p.hover);
+            c.raised(x,5,w,28,6,p,p.raised);
+            if (hot) c.box(x,5,w,28,6,p.hover);
             c.text(key.c_str(),x,5,w,27,13,p.ink,true,StringAlignmentCenter);
             if (!start) break;
+            constexpr int gap=22;
+            c.text(L"+",x-gap,5,gap,27,13,p.muted,false,StringAlignmentCenter);
             end=plus;
-            right=static_cast<size_t>(x-6);
+            right=static_cast<size_t>(x-gap);
         }
     } else {
         const bool danger=id==ClosePanel && hot;
@@ -1703,27 +1694,27 @@ bool checkTraySettings() {
 
 bool App::checkFlyout() {
     openFlyout();
-    if (!fly.wnd || IsWindowVisible(fly.wnd) || fly.height()!=472 ||
+    if (!fly.wnd || IsWindowVisible(fly.wnd) || fly.height()!=468 ||
         !selected(HookMode) || prefs.backend!=InputBackend::Hook) return false;
     tray.exe=L"editor.exe";
     openFlyout();
-    if (fly.height()!=504) return false;
+    if (fly.height()!=500) return false;
     for (UINT scale:{96u,120u,144u}) {
         fly.dpi=scale;
-        int w=fly.px(312),h=fly.px(504);
+        int w=fly.px(312),h=fly.px(500);
         SetWindowPos(fly.wnd,nullptr,0,0,w,h,SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);
         auto hit=[&](int x,int y) { return flyoutHit(MAKELPARAM(fly.px(x),fly.px(y))); };
-        const int hook=hit(190,72),ime=hit(260,72);
+        const int hook=hit(60,112),ime=hit(200,112);
         if (hook<0 || ime<0) return false;
         activateItem(ime);
         if (prefs.backend!=InputBackend::TSF) return false;
         activateItem(hook);
         if (prefs.backend!=InputBackend::Hook) return false;
-        activateItem(hit(56,190));
+        activateItem(hit(240,192));
         if (prefs.flags()!=(SK_NO_SPELL|SK_NO_RESTORE) || prefs.macros || prefs.remember) return false;
-        activateItem(hit(145,190));
+        activateItem(hit(240,232));
         if (!prefs.macros || prefs.remember) return false;
-        activateItem(hit(244,190));
+        activateItem(hit(240,272));
         if (!prefs.remember || !prefs.macros || prefs.spelling) return false;
         click(Spelling);
         click(ToggleMacros);
@@ -1731,30 +1722,37 @@ bool App::checkFlyout() {
         if (prefs.flags()!=0 || prefs.macros || prefs.remember) return false;
         admin=true;
         tray.effective.forced=true;
-        if (hit(150,466)!=-1 || hit(118,72)!=-1) return false;
+        if (hit(60,72)!=-1 || hit(200,468)<0) return false;
         admin=false;
         tray.effective.forced=false;
-        if (hit(150,466)<0 || hit(118,72)<0) return false;
+        if (hit(60,72)<0 || hit(200,468)<0) return false;
         for (int mode:{Light,Dark}) {
             click(mode);
             auto pixel=[&](const Shot &shot,int x,int y) { return shot.at(fly.px(x),fly.px(y)); };
+            auto amber=[&](const Shot &shot,int y0,int y1) {
+                int count=0;
+                for (int yy=y0;yy<y1;++yy) for (int xx=16;xx<300;++xx)
+                    if (shot.at(fly.px(xx),fly.px(yy))==p.amber) ++count;
+                return count;
+            };
             const Shot shot(fly.wnd);
-            // Active language, selected and idle input mode, lit option, list.
-            if (shot.w!=w || shot.h!=h || pixel(shot,28,72)!=p.solid ||
-                pixel(shot,171,72)==pixel(shot,240,72) || shot.at(2,2)==pixel(shot,28,302) ||
-                shot.at(w-1,h-1)!=shot.at(0,0)) return false;
+            if (shot.w!=w || shot.h!=h) return false;
+            if (pixel(shot,60,72)!=p.solid) return false;
+            if (pixel(shot,200,112)==pixel(shot,60,112)) return false;
+            if (shot.at(2,2)==pixel(shot,28,200)) return false;
+            if (shot.at(w-1,h-1)==shot.at(0,0)) return false;
             click(Spelling);
             activateItem(ime);
             const Shot next(fly.wnd);
-            if (pixel(next,28,190)==pixel(shot,28,190) || pixel(next,171,72)!=pixel(shot,240,72)) return false;
+            if (pixel(next,256,196)==pixel(shot,256,196) ||
+                pixel(next,200,112)!=pixel(shot,60,112)) return false;
             click(Spelling);
             activateItem(hook);
-            // An update lights its row and marks the settings button.
-            if (pixel(shot,64,451)==p.amber) return false;
+            if (amber(shot,392,432)) return false;
             available.version="0.7.0";
             const Shot offer(fly.wnd);
             available={};
-            if (pixel(offer,246,409)==pixel(shot,246,409) || pixel(offer,64,451)!=p.amber) return false;
+            if (!amber(offer,392,432)) return false;
         }
     }
     tray.exe.clear();
@@ -2006,7 +2004,10 @@ bool App::checkWindow() {
     SendMessageW(win,WM_CHANGEUISTATE,MAKEWPARAM(UIS_CLEAR,UISF_HIDEFOCUS),0);
     SetFocus(child[TypeVietnamese]);
     const UINT original=dpi;
+    RECT workArea{};
+    SystemParametersInfoW(SPI_GETWORKAREA,0,&workArea,0);
     for (UINT scale:{96u,120u,144u,192u}) {
+        if (MulDiv(height,static_cast<int>(scale),96)>workArea.bottom-workArea.top) continue;
         dpi=scale;
         position();
         const RECT size=frame();
@@ -2046,14 +2047,15 @@ int run(HINSTANCE instance,int display,const std::wstring &command) {
         return Splash(systemDark(),host,version).run(nullptr)==-1?1:0;
     }
     const bool testing=command==L"--self-test" || command==L"--test";
-    bool trayOnly=command==L"--tray" || command.rfind(L"--tray --handoff=",0)==0;
+    const bool showPanel=command.find(L"--show")!=std::wstring::npos;
+    bool trayOnly=(command==L"--tray" || command.rfind(L"--tray --handoff=",0)==0) && !showPanel;
     if (!testing) {
         HWND opened=FindWindowW(companion_class,nullptr);
         // ShellExecuteEx can start the elevated process before returning to
         // the original message loop. Let that instance remove its hook first.
         DWORD pid=0;
         if (opened && GetWindowThreadProcessId(opened,&pid) &&
-            command==L"--tray --handoff="+std::to_wstring(pid) && elevated()) {
+            command.rfind(L"--tray --handoff="+std::to_wstring(pid),0)==0 && elevated()) {
             if (HANDLE original=OpenProcess(SYNCHRONIZE,FALSE,pid)) {
                 WaitForSingleObject(original,10000);
                 CloseHandle(original);

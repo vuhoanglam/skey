@@ -334,23 +334,24 @@ struct Paint {
     }
     void push(int w,int h,const wchar_t *label,const Palette &p,bool hot,bool enabled=true,
               bool primary=false,bool danger=false) {
-        if (!enabled) box(0,1,w,h-3,9,p.card);
-        else raised(1,1,w-2,h-4,9,p,primary?p.solid:p.raised);
-        if (hot && enabled) box(1,1,w-2,h-4,9,primary?0x1e808080:p.hover);
+        if (!enabled) box(0,1,w,h-3,8,p.card);
+        else raised(1,1,w-2,h-4,8,p,primary?p.solid:p.raised);
+        if (hot && enabled) box(1,1,w-2,h-4,8,primary?0x1e808080:p.hover);
         text(label,0,0,w,h-2,14,!enabled?p.muted:primary?p.onSolid:danger && hot?p.danger:p.ink,
              primary && enabled,StringAlignmentCenter);
     }
     // One choice of a shared track. Each draws the whole track around itself:
     // it starts left of the choice and is as wide as all of them.
     void segment(int left,int track,int w,int h,const wchar_t *label,const Palette &p,bool on,bool hot,bool strong=false) {
-        box(-left,0,track,h,11,p.well);
-        if (on) raised(3,3,w-6,h-6,8,p,strong?p.solid:p.raised);
+        box(-left,0,track,h,8,p.well);
+        if (on) box(2,2,w-4,h-4,6,strong?p.solid:p.raised);
+        else if (hot) box(2,2,w-4,h-4,6,p.hover);
         text(label,0,0,w,h-1,14,on && strong?p.onSolid:on || hot?p.ink:p.muted,on,StringAlignmentCenter);
     }
     void focus(int x,int y,int w,int h,int r,Ink ink) {
         GraphicsPath path;
-        rounded(path,x+.75f,y+.75f,w-1.5f,h-1.5f,r-.75f);
-        Pen pen(Color(ink),1.5f);
+        rounded(path,REAL(x+1),REAL(y+1),REAL(w-2),REAL(h-2),REAL(std::max(0,r-1)));
+        Pen pen(Color(ink),2);
         g.DrawPath(&pen,&path);
     }
     void dot(REAL x,REAL y,REAL r,Ink ink) {
