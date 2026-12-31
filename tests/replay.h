@@ -17,6 +17,7 @@ typedef struct {
     int rebased; /* a deletion replaced the keystrokes with display text */
     /* Raw length once a third o took the hat back, while that still stands. */
     unsigned third, restorable_third;
+    unsigned pair; /* where on screen that o stands, right after the first */
 } editor;
 
 /* Slots past the end of the word may keep old letters (ddd leaves one). */
@@ -30,6 +31,7 @@ static int equal_state(const sk_state *a, const sk_state *b)
 
 static int plain(uint32_t c) { return c == 'o' || c == 'O'; }
 static int hat(uint32_t c) { return c == 0xf4 || c == 0xd4; }
+static int horn(uint32_t c) { return c == 0x1a0 || c == 0x1a1 || (c >= 0x1eda && c <= 0x1ee3); }
 
 /* Watch the screen, not the core: an o typed on a final ô straight after the o
  * that made it only uncovers a letter. Any later o means something else. */
@@ -42,6 +44,17 @@ static unsigned third_o(const editor *e, const sk_state *s, uint32_t key)
     if (hat(s->raw[n-1])) return n + 1; /* left there by a deletion */
     if (n < 2 || !plain(s->raw[n-1]) || !plain(s->raw[n-2])) return 0;
     return n > 2 && (plain(s->raw[n-3]) || hat(s->raw[n-3])) ? 0 : n + 1;
+}
+
+/* A w or a coda can still turn qưoo into qươo and qươot. Then the letters that
+ * o uncovered are gone, and it counts as a key again. A key that restores the
+ * word hides this, so look at the screen without restoration. */
+static int uncovered(const editor *e, const sk_state *s, uint32_t key, uint8_t rules)
+{
+    sk_transition t;
+    CHECK(sk_step_rules(s, key, (uint8_t)(rules | SK_NO_RESTORE), &t));
+    CHECK(e->pair && e->pair < t.next.length);
+    return !horn(t.next.text[e->pair-1]) && !horn(t.next.text[e->pair]);
 }
 
 /* A failed word shows its keys, except that such an o is not a letter. */
@@ -117,7 +130,9 @@ static sk_transition replay_rules(editor *e, uint32_t key, uint8_t rules)
             e->third = 0;
         } else if (key != SK_ESCAPE && t.action == SK_EDIT && !before.literal) {
             if (!before.length) e->rebased = 0;
-            const unsigned third = third_o(e, &before, key);
+            unsigned third = third_o(e, &before, key);
+            if (third && plain(key)) e->pair = before.length;
+            if (third && !uncovered(e, &before, key, rules)) third = 0;
             const int failed = t.next.literal == SK_RESTORED ||
                                (t.next.literal == SK_PLAIN && !(rules & SK_NO_RESTORE));
             if (failed) check_spelt(e, &t.next, third);

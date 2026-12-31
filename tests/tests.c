@@ -191,6 +191,8 @@ static void third_o_keys(void)
         {"dooorm", "doorm", SK_RESTORED}, {"dooorma\b", "doorm", SK_RESTORED}, {"dooodl", "doodl", SK_RESTORED},
         {"wooo", "woo", SK_RESTORED}, {"woood\b", "woo", SK_RESTORED}, {"tooi\bol", "tool", SK_RESTORED},
         {"toooloooo\b", "toolooo", SK_RESTORED}, {"looool", "looool", SK_RESTORED}, {"morozov", "morozov", SK_RESTORED},
+        /* The horn of qươ takes the first o, so the third is a key like any other. */
+        {"qwoool", "qwool", SK_RESTORED}, {"qwooot", "qwooot", SK_RESTORED}, {"qwooot\bl", "qwool", SK_RESTORED},
         {"xooong\bgq", "xoongq", SK_PLAIN}, {"xooong\b\bol", "xoool", SK_PLAIN},
     };
     for (unsigned i = 0; i < sizeof cases / sizeof *cases; ++i) {
@@ -205,6 +207,13 @@ static void third_o_keys(void)
     CHECK(t.edit.insert[0] == 'o' && t.edit.insert[1] == 'o' && t.edit.insert[2] == 'f');
     e = typed(SK_TELEX, "tooo");
     CHECK(replay(&e, ' ').action == SK_COMMIT);
+    static const char *const horned[] = {"qwoooc", "qwooow"};
+    for (unsigned i = 0; i < 2; ++i) {
+        e = typed(SK_TELEX, horned[i]);
+        t = replay(&e, ' ');
+        CHECK(t.action == SK_EDIT_COMMIT && t.edit.insert_count == 5 && !e.used);
+        for (unsigned j = 0; j < 5; ++j) CHECK(t.edit.insert[j] == (uint8_t)horned[i][j + 1]);
+    }
     e = typed(SK_VNI, "booo");
     CHECK(e.used == 4 && e.state.literal == SK_RESTORED);
 }

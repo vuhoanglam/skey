@@ -68,6 +68,7 @@ jobs:
           mkdir -p build/corpus
           printf '\000tieengs Vieetj! as\033' > build/corpus/telex
           printf '\001tie6ng1 a1\b' > build/corpus/vni
+          printf '\000qwooot qwoooc qwooow toool' > build/corpus/third
           build/fuzz/skey-fuzz build/corpus -seed=3917 -runs=100000 -max_len=128
       - uses: actions/setup-node@v4
         with:
