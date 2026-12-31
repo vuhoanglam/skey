@@ -282,6 +282,42 @@ void check_spelt(void)
     assert(text[i] == (hat && i + 2 == end ? forms[O * 12u + form(key) % 12] : key));
 }
 
+/* Any display up to a full syllable and one more letter, any key and method.
+ * The specification scans forwards for the last two adjacent o, whatever their
+ * tone. check_nucleus covers where the vowel is; here it must have no tone. */
+void check_tone_letter(void)
+{
+    sk_state s = nondet_state();
+    __CPROVER_assume(s.method <= SK_VNI && s.length <= MAX_DISPLAY + 1);
+    const uint32_t key = nondet_state().raw[0];
+    const unsigned n = s.length;
+    unsigned end = 0;
+    _Bool plain = 0;
+    for (unsigned i = 0; i < n; ++i) {
+        __CPROVER_assume(scalar(s.text[i]));
+        if (!i || form(s.text[i-1]) / 12 != O || form(s.text[i]) / 12 != O) continue;
+        end = i + 1;
+        plain = (s.text[i-1] == 'o' || s.text[i-1] == 'O') && (s.text[i] == 'o' || s.text[i] == 'O');
+    }
+    const uint32_t a = end < n ? s.text[end] : 0, b = end + 1 < n ? s.text[end + 1] : 0;
+    const int coda = (n == end + 1 && (a == 'c' || a == 'C')) ||
+                     (n == end + 2 && (a == 'n' || a == 'N') && (b == 'g' || b == 'G'));
+    int tone = 0;
+    const char marks[] = "sfrxjzSFRXJZ";
+    for (unsigned i = 0; i < 6; ++i)
+        if (key == (uint32_t)marks[i] || key == (uint32_t)marks[i + 6]) tone = 1;
+    const sk_state prior = s;
+    const nucleus v = find_nucleus(prior.text, n);
+    _Bool toned = 0;
+    for (unsigned i = 0; i < n; ++i)
+        if (i >= v.start && i < v.end && form(prior.text[i]) % 6) toned = 1;
+    const int letter = sk_tone_is_letter(&s, key);
+    assert(!!letter == (s.method == SK_TELEX && tone && plain && !coda && v.end && !toned));
+    unsigned i = nondet_u8();
+    __CPROVER_assume(i < SK_CAPACITY);
+    assert(s.text[i] == prior.text[i] && s.length == n);
+}
+
 /* Check one arbitrary edge of each three-step trace, with the preceding
  * expected display as input. This keeps a single composer in the formula. */
 void check_double_o(void)

@@ -135,8 +135,11 @@ int sk_step(const sk_state *s, uint32_t key, sk_transition *out)
         next->raw[next->raw_length++] = key;
         if (s->literal) {
             /* Keep the user's cancellation on screen. Only Escape replays raw. */
-            next->text[next->length++] = key;
-            if (s->literal == SK_CANCELLED) next->literal = SK_PLAIN;
+            if (takes_back(s, key, rules)) next->text[next->length - 1] = key;
+            else {
+                next->text[next->length++] = key;
+                if (s->literal == SK_CANCELLED) next->literal = SK_PLAIN;
+            }
         } else if (!extend(next, key, rules)) {
             if (rules & SK_NO_RESTORE) next->literal = SK_PLAIN;
             else give_up(next, next->raw_length, rebuilds(s, rules) ? SK_RESTORED : SK_PLAIN);

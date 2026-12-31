@@ -46,6 +46,7 @@ assert.equal(render(0, 'text texxt wwe dddo ', false, 4 | 8), 'tẽt text we do 
 assert.equal(render(0, 'bafc! bafcs!'), 'bafc! bác!');
 assert.equal(render(1, 'ba2c! ba2c1!'), 'ba2c! bác!');
 assert.equal(render(0, 'tooo toool rooof! dooors xooongs '), 'too tool roof! doors xoóng ');
+assert.equal(render(0, 'rooof roooff mooons cooocs ', false, 4 | 8), 'roof roof moons coóc ');
 const keys = 'aawweeeioousfrxjzddAIOUqugntmhpc0123456789aou\b\u001b .,\n';
 let seed = 15987;
 for (const mode of [0, 1]) for (const modern of [false, true]) {

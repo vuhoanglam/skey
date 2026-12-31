@@ -6,6 +6,7 @@
 static void compose_key(sk_state *s, uint32_t key, uint8_t rules);
 static int possible(const sk_state *s, uint8_t rules);
 static int allowed(const sk_state *s, uint8_t rules);
+static int takes_back(const sk_state *s, uint32_t key, uint8_t rules);
 #include "transition.h"
 #endif
 #include "compose.h"
@@ -24,6 +25,7 @@ static sk_state initial, candidate;
 static sk_transition result;
 static _Bool prefix_ok, final_ok;
 static _Bool lone; /* a replayed key met a single letter */
+static _Bool taken_back; /* the wrapper let a second tone key add no letter */
 static _Bool composed, checked_prefix, checked_final, edited, committed, replayed, retoned;
 
 /* The one spelling asked for: an arbitrary word no longer than the keys. */
@@ -47,6 +49,7 @@ static history fold;
 enum { COMPOSING_WORD, LITERAL_WORD, RESTORED_BACKSPACE };
 static unsigned path;
 static uint8_t flags; /* 0 for sk_step */
+static uint32_t pressed;
 
 static int unicode(uint32_t x)
 {
@@ -236,6 +239,14 @@ static int allowed(const sk_state *s, uint8_t rules)
     assert(rules == flags && !(flags & (SK_NO_SPELL | SK_NO_RESTORE)));
     return sk_final_allowed(s->text, s->length);
 }
+
+/* Asked at most once, about a literal word as it stood before the key. */
+static int takes_back(const sk_state *s, uint32_t key, uint8_t rules)
+{
+    assert(rules == flags && s == &initial && s->literal && key == pressed && !taken_back);
+    taken_back = s->length && s->literal == SK_CANCELLED && nondet_bool();
+    return taken_back;
+}
 #endif
 
 static void check(void)
@@ -247,6 +258,7 @@ static void check(void)
         initial.literal = SK_RESTORED;
         k = SK_BACKSPACE;
     }
+    pressed = k;
     sk_state s = initial;
     __CPROVER_assume(path != LITERAL_WORD || (s.literal &&
                      !(s.literal == SK_RESTORED && k == SK_BACKSPACE)));
@@ -384,6 +396,11 @@ static void check(void)
             assert(p->literal == (same ? SK_RESTORED : SK_PLAIN));
             assert(spelt.keys && p->length == spelt.length);
             if (i < p->length) assert(p->text[i] == spelt.text[i]);
+        } else if (taken_back) {
+            /* Same length, still cancelled, and the letter as last pressed. */
+            assert(!spelt.keys && p->literal == SK_CANCELLED && p->length == s.length);
+            assert(p->text[s.length - 1] == k);
+            if (i + 1 < s.length) assert(p->text[i] == s.text[i]);
         } else if (s.literal) {
             assert(!spelt.keys);
             assert(p->literal == (s.literal == SK_CANCELLED ? SK_PLAIN : s.literal));

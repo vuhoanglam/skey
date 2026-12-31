@@ -98,6 +98,18 @@ static void isolation(void)
     CHECK(c.macro.prefix_length == 5 && !memcmp(c.macro.prefix, roof, sizeof roof));
     CHECK(press(&c, ' ', 1).lookup);
 
+    /* The same prefix without restoration, and no letter for the second f. */
+    c.rules = SK_NO_SPELL | SK_NO_RESTORE;
+    const char *const habits[] = {"rooof", "roooff"};
+    for (unsigned i = 0; i < 2; ++i) {
+        type(&c, habits[i]);
+        p = press(&c, '2', 1);
+        CHECK(p.word.action == SK_COMMIT && !strncmp(c.macro.keys, habits[i], strlen(habits[i])));
+        CHECK(c.macro.prefix_length == 5 && !memcmp(c.macro.prefix, roof, sizeof roof));
+        CHECK(press(&c, ' ', 1).lookup);
+    }
+    c.rules = 0;
+
     type(&c, "texxt");
     p = press(&c, '1', 1);
     CHECK(p.word.action == SK_COMMIT && !strcmp(c.macro.keys, "texxt1"));

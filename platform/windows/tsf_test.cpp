@@ -374,8 +374,12 @@ static void run(const std::string &test) {
     } else if (test=="third_o") {
         // The o that takes the hat back is no letter, in any way out of the word.
         auto p=Preferences::read(true);
-        h.type("tooo rooof ");
-        CHECK(h.text==L"too ròo ");
+        h.type("tooo rooof roooff cooocs ");
+        CHECK(h.text==L"too roof roof coóc ");
+        h.select(0,static_cast<LONG>(h.text.size()));
+        // Taking the space back: rooc gets its tone, roo only one more letter.
+        h.type("roooc \bs rooo \bs rooof \bs ");
+        CHECK(h.text==L"roóc roos roofs ");
         h.select(0,static_cast<LONG>(h.text.size()));
         p.spelling=p.macros=true;
         CHECK(p.save() && p.replaceMacros({{L"rooof1ba",L"ok"}}));

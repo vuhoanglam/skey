@@ -227,7 +227,11 @@ struct Smoke {
         p.custom.spelling = false
         precondition(p.rules == UInt8(SK_NO_SPELL | SK_NO_RESTORE))
         precondition(result("bafc, text texxt wwe dddo ") == "bàc, tẽt text we do ")
-        precondition(result("tooo rooof looool ") == "too ròo loôl ")
+        precondition(result("tooo rooof looool ") == "too roof loôl ")
+        // Nothing repairs the word, so a tone key after oo waits for c or ng.
+        precondition(result("dooor mooons chooose dooorstep ROOOF ") == "door moons choose doorstep ROOF ")
+        precondition(result("cooocs xooongs gooongf roooff dooorr ") == "coóc xoóng goòng roof door ")
+        precondition(result("rooof\u{8}cs rooof\u{8}s rooof\u{1b} ") == "roóc roos rooof ")
         p.custom.spelling = true
         precondition(p.rules == 0)
         p.custom.freeTone = false
@@ -279,6 +283,9 @@ struct Smoke {
         precondition(target.document == "tiếng1ba ok ")
         target.type("1b\u{8}as as\u{1b} ")
         precondition(target.document == "tiếng1ba ok 1á as ")
+        let letters = Editor(p)
+        letters.type("x rooof1ba ")
+        precondition(letters.document == "x ok ")
         p.custom.spelling = true
         let repaired = Editor(p) // erases roof1ba as shown, not rooof1ba
         repaired.type("x rooof1ba ")

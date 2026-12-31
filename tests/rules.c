@@ -35,9 +35,83 @@ static void explore(const editor *e, const char *keys, uint8_t flags, unsigned d
     }
 }
 
+enum { FREE = SK_NO_SPELL | SK_NO_RESTORE };
+
+static editor typed(const char *keys, uint8_t flags, uint8_t modern)
+{
+    editor e = {0};
+    CHECK(sk_init_options(&e.state, SK_TELEX, modern));
+    while (*keys) replay_rules(&e, (uint8_t)*keys++, flags);
+    return e;
+}
+
+static void shows(const editor *e, const char *text)
+{
+    CHECK(e->used == strlen(text));
+    for (unsigned i = 0; i < e->used; ++i) CHECK(e->screen[i] == (uint8_t)text[i]);
+}
+
+/* Without restoration a tone key after a plain oo that has no c or ng yet is a
+ * letter. replay_rules compares every step with the older reading. */
+static void tone_letters(void)
+{
+    static const struct { const char *keys, *shown; } letters[] = {
+        {"rooof", "roof"}, {"dooor", "door"}, {"mooons", "moons"}, {"chooose", "choose"},
+        {"tooox", "toox"}, {"tooojs", "toojs"}, {"ROOOF", "ROOF"}, {"rOooF", "rOoF"},
+        /* The rest of the word is letters too, wherever the first tone key is. */
+        {"dooorstep", "doorstep"}, {"mooonstone", "moonstone"}, {"rooofing", "roofing"},
+        {"fooolprooof", "foolproof"}, {"cooolest", "coolest"}, {"roookies", "rookies"},
+        {"quooos", "quoos"}, {"xooosng", "xoosng"},
+        /* The habit of pressing it again still gives one letter. */
+        {"roooff", "roof"}, {"dooorr", "door"}, {"roooffs", "roofs"}, {"roooffing", "roofing"},
+        {"roooffff", "roofff"}, {"ROOOFF", "ROOF"}, {"rooofF", "rooF"},
+        /* z only ever took a tone back, so it is typed as often as pressed. */
+        {"boooz", "booz"}, {"booozer", "boozer"}, {"booozz", "boozz"},
+        /* Escape shows every key. Backspace leaves an open word. */
+        {"rooof\033", "rooof"}, {"roooff\033", "roooff"}, {"dooorstep\033", "dooorstep"},
+        {"rooof\033\b", "rooo"}, {"rooof\b", "roo"}, {"roooff\b", "roo"}, {"rooof\bs", "roos"},
+    };
+    /* c and ng still make it a vowel, also after a deletion. */
+    static const struct { const char *keys; unsigned length; uint32_t vowel; } vowels[] = {
+        {"cooocs", 4, 0xf3}, {"xooongs", 5, 0xf3}, {"gooongf", 5, 0xf2}, {"COOOCS", 4, 0xd3},
+        {"rooof\bcs", 4, 0xf3}, {"roooff\bngj", 5, 0x1ecd}, {"cooocsf", 4, 0xf2},
+    };
+    static const uint8_t variants[] = {0, SK_SIMPLE1, SK_SIMPLE2, SK_FJWZ, SK_STRICT, SK_STRICT | SK_FJWZ};
+    for (unsigned v = 0; v < 2 * sizeof variants; ++v) {
+        const uint8_t flags = variants[v / 2] | FREE, modern = v & 1;
+        for (unsigned i = 0; i < sizeof letters / sizeof *letters; ++i) {
+            const editor e = typed(letters[i].keys, flags, modern);
+            shows(&e, letters[i].shown);
+        }
+        for (unsigned i = 0; i < sizeof vowels / sizeof *vowels && !(flags & SK_STRICT); ++i) {
+            const editor e = typed(vowels[i].keys, flags, modern);
+            CHECK(e.used == vowels[i].length && e.screen[2] == vowels[i].vowel && !e.state.literal);
+        }
+        /* A tone typed before the oo stays on it. */
+        const editor early = typed("tosooo", flags, modern);
+        CHECK(early.used == 4 && early.screen[1] == 0xf3 && early.screen[2] == 'o');
+        /* A vowel that has a tone can still change it, or drop it. */
+        if (!(flags & SK_STRICT)) {
+            const editor change = typed("oooroof\bcsof", flags, modern);
+            CHECK(change.used == 6 && change.screen[4] == 0x1ed3 && !change.state.literal);
+            const editor drop = typed("oooroof\bcsofF", flags, modern);
+            CHECK(drop.used == 7 && drop.screen[4] == 0xf4 && drop.screen[6] == 'F');
+        }
+        unsigned seen[3] = {0};
+        const editor open = typed("rooo", flags, modern);
+        explore(&open, "ocngsfzeS\b\033", flags, 4, seen);
+    }
+    /* Either policy alone reads the key as before. */
+    for (unsigned i = 0; i < 2; ++i) {
+        const editor e = typed("rooof", i ? SK_NO_SPELL : SK_NO_RESTORE, 0);
+        CHECK(e.used == 3 && e.screen[1] == 0xf2 && !e.state.literal);
+    }
+}
+
 int main(void)
 {
     rejected();
+    tone_letters();
     unsigned seen[3] = {0};
     const char keys[] = "aowwWWFJwzeeioufjsrdxzsfnmthpcao0123456789\b\033 ,";
     uint32_t seed = 124;

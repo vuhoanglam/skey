@@ -336,6 +336,21 @@ void sk_compose(sk_state *s, uint32_t key)
     }
 }
 
+int sk_tone_is_letter(const sk_state *s, uint32_t key)
+{
+    const uint32_t *p = s->text;
+    unsigned i = s->length;
+    if (s->method != SK_TELEX || tone_key(SK_TELEX, key | 32u) == NONE) return 0;
+    const nucleus v = find_nucleus(p, i);
+    if (!v.end || current_tone(p, v)) return 0;
+    /* The last pair of o, wherever the tone would go: cooler, bookies. */
+    while (i > 1 && (row(p[i-1]) != O || row(p[i-2]) != O)) --i;
+    if (i < 2 || form(p[i-1]) % 6 || form(p[i-2]) % 6) return 0;
+    const unsigned rest = s->length - i;
+    return !((rest == 1 && (p[i] | 32u) == 'c') ||
+             (rest == 2 && (p[i] | 32u) == 'n' && (p[i+1] | 32u) == 'g'));
+}
+
 void sk_retone(sk_state *s)
 {
     const nucleus v = find_nucleus(s->text, s->length);

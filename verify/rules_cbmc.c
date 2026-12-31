@@ -17,6 +17,7 @@ extern size_t __CPROVER_POINTER_OFFSET(const void *);
 extern _Bool __CPROVER_same_object(const void *, const void *);
 static sk_state initial, candidate;
 static _Bool composed, checked_prefix, replayed;
+static _Bool asked, refused; /* is the typed key a letter, and the answer */
 static sk_transition result;
 static uint8_t flags;
 static uint32_t pressed;
@@ -59,6 +60,24 @@ void sk_compose(sk_state *s, uint32_t key)
     }
     composed = 1;
     candidate = *s;
+}
+
+/* Any answer for a tone key, asked before composing and only when no word is
+ * ever repaired. compose_cbmc checks the answer, which is no for other keys. */
+int sk_tone_is_letter(const sk_state *s, uint32_t key)
+{
+    assert((flags & SK_NO_SPELL) && (flags & SK_NO_RESTORE));
+    assert(!composed && !refused && path != LITERAL_WORD);
+    assert(s->raw_length && s->raw[s->raw_length - 1] == key);
+    const uint32_t low = key | 32u;
+    const int answer = nondet_bool() && (low == 's' || low == 'f' || low == 'r' ||
+                                         low == 'x' || low == 'j' || low == 'z');
+    if (path == COMPOSING_WORD) {
+        assert(s == &result.next && key == pressed && s->length == initial.length);
+        asked = 1;
+        refused = answer;
+    }
+    return answer;
 }
 
 /* session_cbmc checks when and on what this is called. */
@@ -229,7 +248,18 @@ static void check(void)
         assert(t.raw[s.raw_length] == k);
         if (i < s.raw_length) assert(t.raw[i] == s.raw[i]);
     }
-    if (s.literal && n && s.raw_length < SK_CAPACITY && typing) {
+    /* A tone key once refused as a tone is one letter however it is repeated,
+     * and only without restoration: roooff. Pressed twice before, it is not. */
+    const uint32_t low = k | 32u;
+    const int again = (flags & SK_NO_SPELL) && (flags & SK_NO_RESTORE) && s.method == SK_TELEX &&
+        s.literal == SK_CANCELLED && s.raw_length > 1 &&
+        (low == 's' || low == 'f' || low == 'r' || low == 'x' || low == 'j') &&
+        (s.raw[s.raw_length - 1] | 32u) == low && (s.raw[s.raw_length - 2] | 32u) != low;
+    if (again && n && s.raw_length < SK_CAPACITY) {
+        assert(!composed && !refused && t.length == n && t.text[n - 1] == k);
+        assert(t.literal == SK_CANCELLED);
+        if (i + 1 < n) assert(t.text[i] == s.text[i]);
+    } else if (s.literal && n && s.raw_length < SK_CAPACITY && typing) {
         assert(!composed && t.length == n + 1 && t.text[n] == k);
         assert(t.literal == (s.literal == SK_CANCELLED ? SK_PLAIN : s.literal));
         if (i < n) assert(t.text[i] == s.text[i]);
@@ -240,7 +270,8 @@ static void check(void)
         int closed = seen && !vowel(s.text[n - 1]);
         int bypass = (w && !n && (simple || (flags & SK_FJWZ))) ||
                      (closed && (flags & SK_STRICT));
-        assert(composed == !bypass);
+        assert(asked == (!bypass && (flags & SK_NO_SPELL) && (flags & SK_NO_RESTORE)));
+        assert(composed == !(bypass || refused));
         /* The DFA can subsequently replace the candidate with its spelling. */
         if (t.literal == SK_RESTORED ||
             (t.literal == SK_PLAIN && !(flags & SK_NO_RESTORE))) {
@@ -249,7 +280,8 @@ static void check(void)
             if (i < t.length) assert(t.text[i] == spelt.text[i]);
         } else {
             assert(!spelt.keys);
-            if (bypass) {
+            if (refused) assert(t.literal == SK_CANCELLED);
+            if (bypass || refused) {
                 assert(t.length == n + 1 && t.text[n] == k);
                 if (i < n) assert(t.text[i] == s.text[i]);
             } else {

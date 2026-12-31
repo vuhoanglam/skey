@@ -63,7 +63,9 @@ int sk_step(const sk_state *state, uint32_t key, sk_transition *out);
  * Only Simple 2 expands w after an onset. Both allow aw, ow, uw and uow.
  * NO_SPELL bypasses phonotactic filters (including automatic restoration).
  * NO_RESTORE stops composing at the first impossible prefix without undoing
- * previous edits. STRICT disallows delayed marks after the syllable coda.
+ * previous edits. With both, no word is ever repaired, so a Telex tone key
+ * after a plain oo without its c or ng is a letter: rooof is roof, as is roooff,
+ * and cooocs is still coóc. STRICT disallows delayed marks after the syllable coda.
  * FJWZ admits these letters as onsets, including a literal initial w.
  * The state layout and the fast sk_step entry point are unchanged. */
 enum {

@@ -24,6 +24,26 @@ static inline int allowed(const sk_state *s, uint8_t rules)
     return sk_final_allowed(s->text, s->length);
 }
 
+/* The word stays as composed, so nothing would repair a wrong tone: rooof has
+ * to be roof by itself. With restoration on, the tone is taken back instead. */
+static inline int keeps_marks(uint8_t rules)
+{
+    const uint8_t both = SK_NO_SPELL | SK_NO_RESTORE;
+    return (rules & both) == both;
+}
+
+/* roooff is roof as well, for those used to pressing the tone again to undo it.
+ * Any other cancelled word that ends in a tone key has it twice. z never undid
+ * itself. */
+static inline int takes_back(const sk_state *s, uint32_t key, uint8_t rules)
+{
+    const uint32_t k = key | 32u;
+    const unsigned n = s->raw_length;
+    return keeps_marks(rules) && s->literal == SK_CANCELLED && s->method == SK_TELEX &&
+           (k == 's' || k == 'f' || k == 'r' || k == 'x' || k == 'j') &&
+           n > 1 && (s->raw[n-1] | 32u) == k && (s->raw[n-2] | 32u) != k;
+}
+
 static inline void compose_key(sk_state *next, uint32_t key, uint8_t rules)
 {
     const unsigned n = next->length;
@@ -42,6 +62,11 @@ static inline void compose_key(sk_state *next, uint32_t key, uint8_t rules)
             next->text[next->length++] = key;
             return;
         }
+    }
+    if (keeps_marks(rules) && sk_tone_is_letter(next, key)) {
+        next->text[next->length++] = key;
+        next->literal = SK_CANCELLED;
+        return;
     }
     sk_compose(next, key);
     /* Only undo the appended shortcut. A real vowel modifier changes

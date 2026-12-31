@@ -18,6 +18,8 @@ typedef struct {
     /* Raw length once a third o took the hat back, while that still stands. */
     unsigned third, restorable_third;
     unsigned pair; /* where on screen that o stands, right after the first */
+    uint32_t refused; /* the tone key just shown as a letter */
+    sk_state marked;  /* the same word had that key been a tone */
 } editor;
 
 /* Slots past the end of the word may keep old letters (ddd leaves one). */
@@ -69,6 +71,68 @@ static void check_spelt(const editor *e, const sk_state *s, unsigned third)
     }
 }
 
+/* The last two o side by side, no mark on either, not followed by the c or ng
+ * that would make them the vowel of a syllable. */
+static int loose_oo(const sk_state *s)
+{
+    unsigned end = 0;
+    for (unsigned i = 1; i < s->length; ++i) {
+        unsigned count = 0;
+        for (unsigned j = i - 1; j <= i; ++j) {
+            const uint32_t c = s->text[j];
+            count += plain(c) || (c >= 0x1ecc && c <= 0x1ecf) || c == 0xf2 || c == 0xf3 ||
+                     c == 0xf5 || c == 0xd2 || c == 0xd3 || c == 0xd5;
+        }
+        if (count == 2) end = i + 1;
+    }
+    if (!end || !plain(s->text[end-1]) || !plain(s->text[end-2])) return 0;
+    const uint32_t a = end < s->length ? s->text[end] | 32u : 0;
+    const uint32_t b = end + 1 < s->length ? s->text[end+1] | 32u : 0;
+    return !((s->length == end + 1 && a == 'c') || (s->length == end + 2 && a == 'n' && b == 'g'));
+}
+
+/* NO_SPELL alone composes the same words and takes every tone key for a tone.
+ * With NO_RESTORE as well only two keys may differ: the tone a loose oo turns
+ * into a letter, and the same key again, which ends where it always did. */
+static void check_tone_letter(editor *e, const sk_state *s, uint32_t key, uint8_t rules,
+                              const sk_transition *t)
+{
+    const uint8_t marks = (uint8_t)(rules & ~SK_NO_RESTORE);
+    const uint32_t k = key | 32u, refused = e->refused;
+    const int tone = s->method == SK_TELEX &&
+        (k == 's' || k == 'f' || k == 'r' || k == 'x' || k == 'j' || k == 'z');
+    sk_transition old;
+    e->refused = 0;
+    if (refused && k == refused && t->action == SK_EDIT) {
+        CHECK(sk_step_rules(&e->marked, key, marks, &old));
+        CHECK(t->next.length == s->length && equal_state(&t->next, &old.next));
+        return;
+    }
+    CHECK(sk_step_rules(s, key, marks, &old));
+    if (tone && s->length && !s->literal && loose_oo(s)) {
+        /* A vowel without a tone takes all five. With one, it is only changed. */
+        unsigned taken = 0;
+        for (const char *p = "sfrxj"; *p; ++p) {
+            sk_transition mark;
+            CHECK(sk_step_rules(s, (uint8_t)*p, marks, &mark));
+            taken += mark.action == SK_EDIT && mark.next.length == s->length;
+        }
+        if (taken == 5) {
+            CHECK(t->action == SK_EDIT && t->next.literal == SK_CANCELLED);
+            CHECK(!t->edit.erase_count && t->edit.insert_count == 1 && t->edit.insert[0] == key);
+            CHECK(t->next.raw_length == s->raw_length + 1 && t->next.raw[s->raw_length] == key);
+            CHECK(!memcmp(t->next.raw, s->raw, s->raw_length * sizeof *s->raw));
+            if (k != 'z') e->refused = k;
+            e->marked = old.next;
+            return;
+        }
+    }
+    CHECK(t->action == old.action && equal_state(&t->next, &old.next));
+    CHECK(t->edit.erase_count == old.edit.erase_count);
+    CHECK(t->edit.insert_count == old.edit.insert_count);
+    CHECK(!memcmp(t->edit.insert, old.edit.insert, sizeof old.edit.insert));
+}
+
 /* Model only the owned suffix. A passthrough belongs to the surrounding
  * document. Within the suffix apply the edit without reading next.text. */
 static sk_transition replay_rules(editor *e, uint32_t key, uint8_t rules)
@@ -84,6 +148,7 @@ static sk_transition replay_rules(editor *e, uint32_t key, uint8_t rules)
     CHECK(t.edit.erase_count == duplicate.edit.erase_count);
     CHECK(t.edit.insert_count == duplicate.edit.insert_count);
     CHECK(!memcmp(t.edit.insert, duplicate.edit.insert, sizeof t.edit.insert));
+    if ((rules & SK_NO_SPELL) && (rules & SK_NO_RESTORE)) check_tone_letter(e, &before, key, rules, &t);
     CHECK(t.next.method == before.method && t.next.modern == before.modern);
     CHECK(t.next.length <= t.next.raw_length && t.next.raw_length <= SK_CAPACITY);
     if (t.action == SK_EDIT || t.action == SK_EDIT_COMMIT) {

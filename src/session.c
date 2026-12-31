@@ -45,4 +45,11 @@ static inline int allowed(const sk_state *s, uint8_t rules)
     (void)rules;
     return sk_final_allowed(s->text, s->length);
 }
+
+static inline int takes_back(const sk_state *s, uint32_t k, uint8_t rules)
+{
+    (void)s, (void)k, (void)rules;
+    return 0;
+}
+
 #include "transition.h"

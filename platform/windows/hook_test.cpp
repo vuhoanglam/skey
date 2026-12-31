@@ -339,7 +339,13 @@ int main(int argc,char **argv) {
         k.text.clear();
         e.prefs.spelling=false;
         k.type("tooo rooof looool ");
-        CHECK(k.text==L"too ròo loôl ");
+        CHECK(k.text==L"too roof loôl ");
+        k.text.clear();
+        k.type("roooff mooons, dooorstep xooongs rooof\bcs rooof\x1b ");
+        CHECK(k.text==L"roof moons, doorstep xoóng roóc rooof ");
+        k.text.clear();
+        k.type("x rooof1ba ");
+        CHECK(k.text==L"x ok ");
     } else if (test=="restore_chord") {
         // Right Ctrl+Shift+Z restore must release VK_RCONTROL with KEYEVENTF_EXTENDEDKEY
         // before injecting VK_BACK and restore VK_RCONTROL (not left Ctrl) after.
