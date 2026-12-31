@@ -36,7 +36,7 @@ int main(int argc,char **argv) {
         CHECK(parseRelease(R"({"tag_name":"v1.2.3","draft":true})").status==UpdateStatus::Unavailable);
         CHECK(parseRelease(R"({"tag_name":"v0.06.0"})").status==UpdateStatus::Unavailable);
         CHECK(parseRelease(R"({"tag_name":"v0.4.20"})").status==UpdateStatus::Current);
-        CHECK(parseRelease(R"({"tag_name":"v0.6.2"})").status==UpdateStatus::Current);
+        CHECK(parseRelease(R"({"tag_name":"v0.6.3"})").status==UpdateStatus::Current);
         CHECK(parseRelease(R"({"tag_name":"v0.7.0"})").status==UpdateStatus::NewVersion);
         CHECK(parseRelease(R"({"tag_name":"v0.7.0","prerelease":true})").status==UpdateStatus::Unavailable);
         CHECK(parseRelease(R"({"tag_name":"v0.7.0-rc"})").status==UpdateStatus::Unavailable);

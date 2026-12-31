@@ -110,7 +110,7 @@ inline std::wstring exportMacros(const Macros &entries) {
 }
 
 enum class UpdateStatus { Unavailable, Current, NewVersion };
-inline constexpr std::array<unsigned,3> current_version{0,6,2};
+inline constexpr std::array<unsigned,3> current_version{0,6,3};
 
 inline UpdateStatus versionStatus(const std::string &tag) {
     size_t pos=!tag.empty() && tag.front()=='v' ? 1 : 0;

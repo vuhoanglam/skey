@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 
 const html = readFileSync('build/demo/SKey.html', 'utf8');
 assert.doesNotMatch(html, /window\.open\(|fetch\(/);
-assert.match(html, /SKey 0\.6\.2/);
+assert.match(html, /SKey 0\.6\.3/);
 const home = html.match(/<section id="home">([\s\S]*?)<\/section>/)[1];
 assert.doesNotMatch(home, /textarea|Bảng phím|Gõ thử/);
 assert.match(home, /Hòa/);
