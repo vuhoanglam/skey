@@ -231,6 +231,7 @@ struct Smoke {
         // Nothing repairs the word, so a tone key after oo waits for c or ng.
         precondition(result("dooor mooons chooose dooorstep ROOOF ") == "door moons choose doorstep ROOF ")
         precondition(result("cooocs xooongs gooongf roooff dooorr ") == "coóc xoóng goòng roof door ")
+        precondition(result("XooongNooif BooongTauf ") == "XoongNồi BoongTàu ")
         precondition(result("rooof\u{8}cs rooof\u{8}s rooof\u{1b} ") == "roóc roos rooof ")
         p.custom.spelling = true
         precondition(p.rules == 0)

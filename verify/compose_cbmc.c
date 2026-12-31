@@ -300,14 +300,16 @@ void check_tone_letter(void)
         plain = (s.text[i-1] == 'o' || s.text[i-1] == 'O') && (s.text[i] == 'o' || s.text[i] == 'O');
     }
     const uint32_t a = end < n ? s.text[end] : 0, b = end + 1 < n ? s.text[end + 1] : 0;
-    const int coda = (n == end + 1 && (a == 'c' || a == 'C')) ||
-                     (n == end + 2 && (a == 'n' || a == 'N') && (b == 'g' || b == 'G'));
     int tone = 0;
     const char marks[] = "sfrxjzSFRXJZ";
     for (unsigned i = 0; i < 6; ++i)
         if (key == (uint32_t)marks[i] || key == (uint32_t)marks[i + 6]) tone = 1;
     const sk_state prior = s;
     const nucleus v = find_nucleus(prior.text, n);
+    /* c or ng ends the word, or the vowel to mark is past the ng. */
+    const int coda = (n == end + 1 && (a == 'c' || a == 'C')) ||
+                     ((n == end + 2 || v.start >= end + 2) &&
+                      (a == 'n' || a == 'N') && (b == 'g' || b == 'G'));
     _Bool toned = 0;
     for (unsigned i = 0; i < n; ++i)
         if (i >= v.start && i < v.end && form(prior.text[i]) % 6) toned = 1;

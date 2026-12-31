@@ -41,6 +41,8 @@ cases = [
      'coóc moóc goòng quoóc roof door ROOF coosc xoosng'),
     ('--no-spell --no-restore', 'rooof\x08cs rooof\x08s rooof\x1b roooff\x1b tosooo rooo2f',
      'roóc roos rooof roooff tóoo roo2f'),
+    ('--no-spell --no-restore', 'XooongNooif XooongNoot\x08if BooongTauf XooongChaor XooongTooof',
+     'XoongNồi XoongNồi BoongTàu XoongChảo XoongToof'),
     ('--no-spell --no-restore --simple1', 'rooof mooons cooocs woood', 'roof moons coóc wood'),
     ('--no-spell --no-restore --simple2 --modern', 'rooof mooons cooocs hoaf', 'roof moons coóc hoà'),
     ('--no-spell --no-restore --strict', 'rooof mooons mooonstones cooocs', 'roof moons moonstones coocs'),

@@ -60,6 +60,6 @@ Quy trình này cho kết quả 18 mục Qed và 24 mục Z3. Có thể gọi `.
 - `check_foreign`: mũ trễ và thanh theo cả hai thứ tự rồi nhấn lặp phím cuối (`monsoo`, `tomorr`).
 - `check_retone`: các vần ao, ua, ia, oa và âm đầu qu sau khi xóa phụ âm cuối, sáu thanh, hai kiểu dấu. Thanh về đúng chỗ của vần mở, các chữ giữ nguyên.
 - `check_spelt`: 1–8 phím và chữ hiển thị là giá trị Unicode bất kỳ, từ hỏng ở phím bất kỳ trong đó, ghi tại chỗ hoặc ra mảng khác. So từng ký tự với phép quét xuôi: chỉ bỏ một o khi màn hình có đúng hai o liền nhau từ đúng ba phím o liền nhau, hoặc bỏ mũ của ô do Backspace để lại. Mọi trường hợp khác giữ nguyên các phím.
-- `check_tone_letter`: 0–8 ký tự hiển thị, phím và phương thức bất kỳ. So với phép quét xuôi: phím dấu Telex là một chữ khi và chỉ khi hai o liền nhau cuối cùng không mang dấu, phần sau chúng không đúng bằng c hoặc ng, và vần đang gõ chưa có thanh.
+- `check_tone_letter`: 0–8 ký tự hiển thị, phím và phương thức bất kỳ. So với phép quét xuôi: phím dấu Telex là một chữ khi và chỉ khi hai o liền nhau cuối cùng không mang dấu, từ không kết thúc bằng c hoặc ng ngay sau chúng, vần đang gõ không nằm sau ng đó, và vần đang gõ chưa có thanh.
 
 Đây không phải chứng minh `sk_compose` trên mọi chuỗi Unicode dài 2–7 hoặc mọi phiên 32 phím. Trừ `check_late_hat`, mọi điểm vào nhận câu trả lời tùy ý từ bộ lọc âm tiết, nên kết quả không phụ thuộc vào bảng vần. Kiểm tra giới hạn và tính hợp lệ của Unicode không xác nhận toàn bộ chính tả.

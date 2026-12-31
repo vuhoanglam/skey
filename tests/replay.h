@@ -72,7 +72,7 @@ static void check_spelt(const editor *e, const sk_state *s, unsigned third)
 }
 
 /* The last two o side by side, no mark on either, not followed by the c or ng
- * that would make them the vowel of a syllable. */
+ * that would make them the vowel of a syllable. After ng another may begin. */
 static int loose_oo(const sk_state *s)
 {
     unsigned end = 0;
@@ -88,7 +88,7 @@ static int loose_oo(const sk_state *s)
     if (!end || !plain(s->text[end-1]) || !plain(s->text[end-2])) return 0;
     const uint32_t a = end < s->length ? s->text[end] | 32u : 0;
     const uint32_t b = end + 1 < s->length ? s->text[end+1] | 32u : 0;
-    return !((s->length == end + 1 && a == 'c') || (s->length == end + 2 && a == 'n' && b == 'g'));
+    return !((s->length == end + 1 && a == 'c') || (s->length >= end + 2 && a == 'n' && b == 'g'));
 }
 
 /* NO_SPELL alone composes the same words and takes every tone key for a tone.

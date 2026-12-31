@@ -87,6 +87,15 @@ static void tone_letters(void)
             const editor e = typed(vowels[i].keys, flags, modern);
             CHECK(e.used == vowels[i].length && e.screen[2] == vowels[i].vowel && !e.state.literal);
         }
+        /* ng has closed the syllable, so the next one takes its own tone. */
+        static const struct { const char *keys; unsigned length, at; uint32_t vowel; } joined[] = {
+            {"XooongNooif", 8, 6, 0x1ed3}, {"XooongNoot\bif", 8, 6, 0x1ed3}, {"BooongTauf", 8, 6, 0xe0},
+            {"XooongChaor", 9, 7, 0x1ea3}, {"XOOONGNOOIF", 8, 6, 0x1ed2},
+        };
+        for (unsigned i = 0; i < sizeof joined / sizeof *joined; ++i) {
+            const editor e = typed(joined[i].keys, flags, modern);
+            CHECK(e.used == joined[i].length && e.screen[joined[i].at] == joined[i].vowel);
+        }
         /* A tone typed before the oo stays on it. */
         const editor early = typed("tosooo", flags, modern);
         CHECK(early.used == 4 && early.screen[1] == 0xf3 && early.screen[2] == 'o');

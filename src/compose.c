@@ -346,9 +346,10 @@ int sk_tone_is_letter(const sk_state *s, uint32_t key)
     /* The last pair of o, wherever the tone would go: cooler, bookies. */
     while (i > 1 && (row(p[i-1]) != O || row(p[i-2]) != O)) --i;
     if (i < 2 || form(p[i-1]) % 6 || form(p[i-2]) % 6) return 0;
+    /* ng closes the syllable. A vowel further on is in the next: XoongNồi. */
     const unsigned rest = s->length - i;
     return !((rest == 1 && (p[i] | 32u) == 'c') ||
-             (rest == 2 && (p[i] | 32u) == 'n' && (p[i+1] | 32u) == 'g'));
+             (rest >= 2 && (p[i] | 32u) == 'n' && (p[i+1] | 32u) == 'g'));
 }
 
 void sk_retone(sk_state *s)
