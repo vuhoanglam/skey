@@ -173,8 +173,6 @@ final class Updater: ObservableObject {
     private(set) var replacing = false
     private var window: UpdateWindow?
     private var schedule: Task<Void, Never>?
-    private let cache = UserDefaults(suiteName: "org.skey.updates")
-    private let day: TimeInterval = 86400
 
     private init() {}
 
@@ -193,37 +191,17 @@ final class Updater: ObservableObject {
         }
     }
 
-    private func refreshCachedRelease() -> TimeInterval? {
-        guard let record = cache?.dictionary(forKey: "latest"),
-              let stamp = record["date"] as? Date, let data = record["response"] as? Data,
-              let release = ReleaseInfo(data) else { return nil }
-        let age = -stamp.timeIntervalSinceNow
-        guard (0..<day).contains(age) else { return nil }
-        publish(release)
-        return max(1, day - age)
-    }
-
+    /// Checks soon after SKey starts or the Mac wakes, then every 3 hours, or
+    /// 15 minutes after a check that failed.
     func scheduleChecks(_ enabled: Bool) {
         schedule?.cancel()
         guard enabled else { available = nil; return }
         schedule = Task { @MainActor in
-            var delay = refreshCachedRelease() ?? 15
-            while !Task.isCancelled {
-                do { try await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000)) }
-                catch { return }
-                guard !Task.isCancelled else { return }
-                if let remaining = refreshCachedRelease() {
-                    delay = remaining
-                } else {
-                    _ = try? await check()
-                    delay = day
-                }
+            var seconds: UInt64 = 15
+            while (try? await Task.sleep(nanoseconds: seconds * 1_000_000_000)) != nil {
+                seconds = (try? await check()) == nil ? 15 * 60 : 3 * 60 * 60
             }
         }
-    }
-
-    private func publish(_ release: ReleaseInfo) {
-        available = release.newer(than: Self.version) ? release : nil
     }
 
     private func check() async throws -> ReleaseInfo {
@@ -231,8 +209,7 @@ final class Updater: ObservableObject {
         let data = try await Download.get(url, limit: ReleaseInfo.metadataLimit)
         try Task.checkCancellation()
         guard let release = ReleaseInfo(data) else { throw UpdateError.download }
-        cache?.set(["date": Date(), "response": data], forKey: "latest")
-        publish(release)
+        available = release.newer(than: Self.version) ? release : nil
         return release
     }
 

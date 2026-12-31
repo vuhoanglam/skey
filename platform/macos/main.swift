@@ -153,6 +153,8 @@ final class Agent: NSObject, NSApplicationDelegate, ObservableObject {
             name: NSWorkspace.sessionDidResignActiveNotification, object: nil)
         workspace.addObserver(self, selector: #selector(resumedSession(_:)),
             name: NSWorkspace.sessionDidBecomeActiveNotification, object: nil)
+        workspace.addObserver(self, selector: #selector(woke(_:)),
+            name: NSWorkspace.didWakeNotification, object: nil)
         activated()
         checkTrust()
         Updater.shared.scheduleChecks(options.autoUpdate)
@@ -304,6 +306,10 @@ final class Agent: NSObject, NSApplicationDelegate, ObservableObject {
         sessionActive = true
         activated()
         checkTrust()
+    }
+
+    @objc private func woke(_ note: Notification) {
+        if options.autoUpdate { Updater.shared.scheduleChecks(true) }
     }
 
     @objc private func pollTrust(_ timer: Timer) {

@@ -2,7 +2,7 @@
 
 ## Privacy
 
-SKey processes input offline. It sends no keystrokes, abbreviations, user profiles or telemetry. By default the desktop apps check the latest public GitHub release for `vuhoanglam/skey` after startup and daily. Disable **Tự động kiểm tra cập nhật** in Settings to stop background requests. Both automatic and manual checks use the public GitHub API.
+SKey processes input offline. It sends no keystrokes, abbreviations, user profiles or telemetry. By default the desktop apps check the latest public GitHub release for `vuhoanglam/skey` after startup or wake-up and every 3 hours. Disable **Tự động kiểm tra cập nhật** in Settings to stop background requests. Both automatic and manual checks use the public GitHub API.
 
 On Windows, **Universal Hook Mode receives keystrokes even in password fields**. It processes them in memory without logging or saving them. TSF skips fields the application marks as password or private; some applications omit these markers. Quit SKey before entering sensitive text if you want to stop the hook.
 

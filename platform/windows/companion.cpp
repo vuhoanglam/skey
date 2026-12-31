@@ -187,6 +187,8 @@ struct App {
         return target.window;
     }
     static constexpr UINT_PTR updateTimer=1,slideTimer=2;
+    // After SKey starts or the PC wakes, after GitHub answered, and after it did not.
+    static constexpr UINT checkSoon=15*1000,checkAgain=3*60*60*1000,checkRetry=15*60*1000;
     enum class TrayClick { Idle, Toggled, Double };
     TrayClick trayClick=TrayClick::Idle;
     DWORD trayToggleTime=0;
@@ -213,13 +215,16 @@ struct App {
     void syncUpdates() {
         const bool enabled=Preferences::read().autoUpdate;
         if (enabled==scheduled) return;
-        if (enabled) scheduled=SetTimer(win,updateTimer,15000,nullptr)!=0;
+        if (enabled) scheduled=SetTimer(win,updateTimer,checkSoon,nullptr)!=0;
         else {
             KillTimer(win,updateTimer);
             scheduled=false;
             available={};
             updateIndicators();
         }
+    }
+    void checkIn(UINT delay) {
+        if (scheduled) SetTimer(win,updateTimer,delay,nullptr);
     }
     void startUpdate(UpdateAction action) {
         if (testing || checking || !IsWindowEnabled(win)) return;
@@ -254,6 +259,7 @@ struct App {
         if (!checking || !checking->done) return;
         auto job=std::move(checking);
         const auto &release=job->release;
+        if (release.status!=UpdateStatus::Unavailable) checkIn(checkAgain);
         if (job->action!=UpdateAction::Background) dismissFlyout();
         const bool background=job->action==UpdateAction::Background;
         if (background && !Preferences::read().autoUpdate) {
@@ -455,7 +461,7 @@ struct App {
         case InitialsSwitch: return prefs.spelling?L"Vẫn gõ được zô, fá, wá":L"w đầu từ giữ nguyên: wa không thành ưa";
         case FreeSwitch: return vni?L"Gõ dấu ở cuối từ cũng được: tie6ng1 → tiếng":L"Gõ dấu ở cuối từ cũng được: khongo → không";
         case SuggestSwitch: return L"Không sai chữ khi thanh địa chỉ tự điền sẵn";
-        case UpdateSwitch: return L"Mỗi ngày xem trang phát hành trên GitHub một lần";
+        case UpdateSwitch: return L"Xem trang phát hành trên GitHub khi mở máy và mỗi 3 giờ";
         case ResumeSwitch: return L"Xóa dấu cách rồi gõ tiếp để sửa dấu từ trước";
         default: return nullptr;
         }
@@ -1283,10 +1289,16 @@ LRESULT CALLBACK App::proc(HWND wnd,UINT msg,WPARAM w,LPARAM l) {
         revealed(wnd,l);
         return DefWindowProcW(wnd,msg,w,l);
     case WM_POWERBROADCAST:
-        if (w==PBT_APMRESUMEAUTOMATIC || w==PBT_APMRESUMESUSPEND) a->recoverHook();
+        if (w==PBT_APMRESUMEAUTOMATIC || w==PBT_APMRESUMESUSPEND) {
+            a->recoverHook();
+            a->checkIn(App::checkSoon);
+        }
         return TRUE;
     case WM_WTSSESSION_CHANGE:
-        if (w==WTS_SESSION_UNLOCK) a->recoverHook();
+        if (w==WTS_SESSION_UNLOCK) {
+            a->recoverHook();
+            a->checkIn(App::checkSoon);
+        }
         return 0;
     case Tray::message:
         if (!a->testing && !IsWindowEnabled(wnd)) {
@@ -1350,7 +1362,7 @@ LRESULT CALLBACK App::proc(HWND wnd,UINT msg,WPARAM w,LPARAM l) {
             }
         }
         if (w==updateTimer && a->scheduled && Preferences::read().autoUpdate) {
-            SetTimer(wnd,updateTimer,24*60*60*1000,nullptr);
+            a->checkIn(App::checkRetry);
             a->startUpdate(UpdateAction::Background);
         }
         return 0;

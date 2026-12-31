@@ -34,6 +34,6 @@ Ctrl+1 đến Ctrl+5 mở từng trang, Esc về trang đầu.
 Đóng cửa sổ để thu xuống khay. Nhấn biểu tượng V/E để chuyển chế độ,
 nhấn phải để mở cài đặt, chỉnh ứng dụng vừa dùng hoặc thoát bảng điều khiển.
 
-SKey kiểm tra GitHub hằng ngày. Tắt ở trang Giới thiệu.
+SKey kiểm tra GitHub khi mở máy và mỗi 3 giờ. Tắt ở trang Giới thiệu.
 Chọn bản mới trong cửa sổ hoặc bảng ở khay để theo dõi tiến trình tải.
 Sau khi xác thực, SKey chờ bạn cấp quyền quản trị rồi tự cài và mở lại.

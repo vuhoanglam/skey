@@ -155,7 +155,7 @@ private struct SettingsContent: View {
                     HStack { Text("Tự động kiểm tra cập nhật"); Spacer() }
                 }
                 .toggleStyle(.switch).frame(minHeight: 48)
-                .help("Kiểm tra phiên bản trên GitHub mỗi ngày.")
+                .help("Kiểm tra phiên bản trên GitHub khi mở máy và mỗi 3 giờ.")
                 Divider()
                 HStack {
                     Text(updater.status.isEmpty ? "Kiểm tra bản mới" : updater.status)
