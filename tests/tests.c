@@ -181,6 +181,34 @@ static void restoration(void)
     CHECK(e.used == 6 && e.screen[3] == 0x1edd && !e.state.literal);
 }
 
+/* Every key counts for Escape, but the o that took the hat back is no letter. */
+static void third_o_keys(void)
+{
+    static const struct { const char *keys, *shown; uint8_t literal; } cases[] = {
+        {"toool", "tool", SK_RESTORED}, {"toool\b", "too", SK_COMPOSING}, {"toools\b\b", "too", SK_COMPOSING},
+        {"toool\033", "toool", SK_EXPLICIT}, {"toool\b\033", "tooo", SK_EXPLICIT}, {"tooo\033", "tooo", SK_EXPLICIT},
+        {"toool\033\b", "tooo", SK_EXPLICIT}, {"TOOOL", "TOOL", SK_RESTORED}, {"tOool", "tOol", SK_RESTORED},
+        {"dooorm", "doorm", SK_RESTORED}, {"dooorma\b", "doorm", SK_RESTORED}, {"dooodl", "doodl", SK_RESTORED},
+        {"wooo", "woo", SK_RESTORED}, {"woood\b", "woo", SK_RESTORED}, {"tooi\bol", "tool", SK_RESTORED},
+        {"toooloooo\b", "toolooo", SK_RESTORED}, {"looool", "looool", SK_RESTORED}, {"morozov", "morozov", SK_RESTORED},
+        {"xooong\bgq", "xoongq", SK_PLAIN}, {"xooong\b\bol", "xoool", SK_PLAIN},
+    };
+    for (unsigned i = 0; i < sizeof cases / sizeof *cases; ++i) {
+        const editor e = typed(SK_TELEX, cases[i].keys);
+        CHECK(e.used == strlen(cases[i].shown) && e.state.literal == cases[i].literal);
+        for (unsigned j = 0; j < e.used; ++j) CHECK(e.screen[j] == (uint8_t)cases[i].shown[j]);
+    }
+    /* The boundary says it with an edit: ròo becomes roof, too stays. */
+    editor e = typed(SK_TELEX, "rooof");
+    sk_transition t = replay(&e, ' ');
+    CHECK(t.action == SK_EDIT_COMMIT && t.edit.erase_count == 2 && t.edit.insert_count == 3);
+    CHECK(t.edit.insert[0] == 'o' && t.edit.insert[1] == 'o' && t.edit.insert[2] == 'f');
+    e = typed(SK_TELEX, "tooo");
+    CHECK(replay(&e, ' ').action == SK_COMMIT);
+    e = typed(SK_VNI, "booo");
+    CHECK(e.used == 4 && e.state.literal == SK_RESTORED);
+}
+
 int main(void)
 {
     invalid();
@@ -188,6 +216,7 @@ int main(void)
     cancellation();
     escape();
     restoration();
+    third_o_keys();
     const char keys[] = "aawweeeioousfrxjzddAIOUqugntmhpc0123456789aou\b\033 .,\n";
     uint32_t seed = 15987;
     for (unsigned mode = 0; mode < 4; ++mode) {

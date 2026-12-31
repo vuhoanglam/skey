@@ -15,14 +15,45 @@ typedef struct {
     unsigned used;
     sk_state restorable; /* the word before its automatic restoration */
     int rebased; /* a deletion replaced the keystrokes with display text */
+    /* Raw length once a third o took the hat back, while that still stands. */
+    unsigned third, restorable_third;
 } editor;
 
+/* Slots past the end of the word may keep old letters (ddd leaves one). */
 static int equal_state(const sk_state *a, const sk_state *b)
 {
     return a->length == b->length && a->raw_length == b->raw_length &&
            a->method == b->method && a->modern == b->modern && a->literal == b->literal &&
-           !memcmp(a->text, b->text, sizeof a->text) &&
-           !memcmp(a->raw, b->raw, sizeof a->raw);
+           !memcmp(a->text, b->text, a->length * sizeof *a->text) &&
+           !memcmp(a->raw, b->raw, a->raw_length * sizeof *a->raw);
+}
+
+static int plain(uint32_t c) { return c == 'o' || c == 'O'; }
+static int hat(uint32_t c) { return c == 0xf4 || c == 0xd4; }
+
+/* Watch the screen, not the core: an o typed on a final ô straight after the o
+ * that made it only uncovers a letter. Any later o means something else. */
+static unsigned third_o(const editor *e, const sk_state *s, uint32_t key)
+{
+    const unsigned n = s->raw_length;
+    if (s->method != SK_TELEX || s->literal || !plain(key)) return plain(key) ? 0 : e->third;
+    if (!s->length || !hat(s->text[s->length-1])) return 0;
+    if (s->length > 1 && plain(s->text[s->length-2])) return 0; /* looool */
+    if (hat(s->raw[n-1])) return n + 1; /* left there by a deletion */
+    if (n < 2 || !plain(s->raw[n-1]) || !plain(s->raw[n-2])) return 0;
+    return n > 2 && (plain(s->raw[n-3]) || hat(s->raw[n-3])) ? 0 : n + 1;
+}
+
+/* A failed word shows its keys, except that such an o is not a letter. */
+static void check_spelt(const editor *e, const sk_state *s, unsigned third)
+{
+    const int drop = third && plain(s->raw[third-2]);
+    CHECK(e->used + (unsigned)drop == s->raw_length);
+    for (unsigned i = 0; i < e->used; ++i) {
+        uint32_t key = s->raw[i + (drop && i + 2 >= third)];
+        if (third && !drop && i + 2 == third) key = key == 0xf4 ? 'o' : 'O';
+        CHECK(e->screen[i] == key);
+    }
 }
 
 /* Model only the owned suffix. A passthrough belongs to the surrounding
@@ -57,8 +88,8 @@ static sk_transition replay_rules(editor *e, uint32_t key, uint8_t rules)
         if (t.action == SK_EDIT_COMMIT) {
             CHECK(before.length && !before.literal);
             CHECK(t.edit.erase_count || t.edit.insert_count);
-            CHECK(e->used == before.raw_length && !t.next.length);
-            CHECK(!memcmp(e->screen, before.raw, e->used * sizeof(uint32_t)));
+            check_spelt(e, &before, e->third);
+            CHECK(!t.next.length);
             e->used = 0;
         }
         if (key == SK_BACKSPACE && before.literal == SK_RESTORED) {
@@ -67,9 +98,10 @@ static sk_transition replay_rules(editor *e, uint32_t key, uint8_t rules)
             CHECK(!memcmp(t.next.raw, before.raw, t.next.raw_length * sizeof(uint32_t)));
             if (t.next.raw_length == e->restorable.raw_length) {
                 CHECK(equal_state(&t.next, &e->restorable));
+                e->third = e->restorable_third;
             } else {
-                CHECK(t.next.literal == SK_RESTORED && e->used == t.next.raw_length);
-                CHECK(!memcmp(e->screen, before.raw, e->used * sizeof(uint32_t)));
+                CHECK(t.next.literal == SK_RESTORED);
+                check_spelt(e, &t.next, e->third);
             }
         } else if (key == SK_BACKSPACE) {
             CHECK(e->used + 1 == before.length);
@@ -82,17 +114,25 @@ static sk_transition replay_rules(editor *e, uint32_t key, uint8_t rules)
                 }
             CHECK(!moved || (moved == 2 && before.literal != SK_EXPLICIT));
             e->rebased = e->used != 0;
+            e->third = 0;
         } else if (key != SK_ESCAPE && t.action == SK_EDIT && !before.literal) {
             if (!before.length) e->rebased = 0;
-            if (t.next.literal == SK_RESTORED) e->restorable = before;
-            /* Only rebased history may be unable to take the key back. */
-            else if (t.next.literal == SK_PLAIN && !(rules & SK_NO_RESTORE)) CHECK(e->rebased);
+            const unsigned third = third_o(e, &before, key);
+            const int failed = t.next.literal == SK_RESTORED ||
+                               (t.next.literal == SK_PLAIN && !(rules & SK_NO_RESTORE));
+            if (failed) check_spelt(e, &t.next, third);
+            if (t.next.literal == SK_RESTORED) {
+                e->restorable = before;
+                e->restorable_third = e->third;
+            } else if (failed) CHECK(e->rebased); /* cannot always take the key back */
+            e->third = third;
         }
     } else {
         CHECK(t.action == (before.length ? SK_COMMIT : SK_PASS));
         CHECK(!t.edit.erase_count && !t.edit.insert_count);
         e->used = 0;
     }
+    if (!t.next.length) e->third = 0;
     CHECK(e->used == t.next.length);
     CHECK(!memcmp(e->screen, t.next.text, e->used * sizeof(uint32_t)));
     e->state = t.next;

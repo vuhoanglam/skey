@@ -16,7 +16,7 @@ enum { SK_BACKSPACE = 8, SK_ESCAPE = 27 };
 
 typedef struct {
     uint32_t text[SK_CAPACITY]; /* active composition, NFC Vietnamese, UTF-32 */
-    uint32_t raw[SK_CAPACITY];  /* literal restore target */
+    uint32_t raw[SK_CAPACITY];  /* the keys, as Escape restores them */
     uint8_t length, raw_length, method, literal;
     uint8_t modern; /* 1 = second vowel in open oa, oe, uy */
 } sk_state;
@@ -44,8 +44,9 @@ int sk_init_options(sk_state *state, uint8_t method, uint8_t modern);
  * SK_EDIT: consume the event, replace the active suffix per edit OR replace the
  * entire marked text with next.text[0..next.length). Empty ends composition.
  * SK_COMMIT: end any prior composition unchanged, then pass the original key.
- * SK_EDIT_COMMIT: apply edit to restore state->raw, end composition, then
- * pass the original key exactly once. next is the new empty session.
+ * SK_EDIT_COMMIT: apply edit to spell the word as typed, end composition, then
+ * pass the original key exactly once. next is the new empty session. The edit
+ * alone says what to commit: tooo is too, one letter short of state->raw.
  * SK_PASS: pass the key, no composition edit. Adopt next for ALL actions after
  * success. On stale focus or failed delivery, discard the plan and reset.
  * Backspace removes one displayed scalar and puts the tone where the rest of

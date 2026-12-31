@@ -25,6 +25,12 @@ static void print_text(FILE *f, const uint32_t *text, unsigned length)
     }
 }
 
+static void print_committed(const sk_state *s, const sk_edit *edit)
+{
+    print_text(stdout, s->text, s->length - edit->erase_count);
+    print_text(stdout, edit->insert, edit->insert_count);
+}
+
 static int step(const sk_state *s, uint32_t key, uint8_t rules, sk_transition *t)
 {
     return rules ? sk_step_rules(s, key, rules, t) : sk_step(s, key, t);
@@ -36,8 +42,7 @@ static int feed(sk_state *s, unsigned char c, int trace, uint8_t rules)
 {
     sk_transition t;
     if (!step(s, c, rules, &t)) return 0;
-    if (t.action == SK_COMMIT) print_text(stdout, s->text, s->length);
-    if (t.action == SK_EDIT_COMMIT) print_text(stdout, s->raw, s->raw_length);
+    if (t.action != SK_EDIT) print_committed(s, &t.edit);
     if (t.action != SK_EDIT) putchar(c);
     if (trace) {
         fprintf(stderr, "%02X %-6s -%u +%u  ", (unsigned)c,
@@ -95,8 +100,7 @@ int main(int argc, char **argv)
     }
     sk_transition end;
     if (!step(&s, ' ', rules, &end)) return 1;
-    if (end.action == SK_EDIT_COMMIT) print_text(stdout, s.raw, s.raw_length);
-    else print_text(stdout, s.text, s.length);
+    print_committed(&s, &end.edit);
     if (i < argc) putchar('\n');
     return ferror(stdout) ? 1 : 0;
 }

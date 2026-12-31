@@ -109,6 +109,7 @@ struct Keyboard {
             UINT vk=*s>='a' && *s<='z'?*s-32:*s;
             if (!send(vk)) {
                 if (vk>=32) { selection.clear(); text+=*s; }
+                else if (vk==VK_BACK && !text.empty()) text.pop_back();
             } else {
                 applyBatch(vk,static_cast<wchar_t>(*s));
             }
@@ -322,6 +323,23 @@ int main(int argc,char **argv) {
         CHECK(k.text==L"as" && !k.send(VK_ESCAPE));
         k.type(" bafc ");
         CHECK(k.text==L"as bafc ");
+    } else if (test=="third_o") {
+        // The o that takes the hat back is no letter, in any way out of the word.
+        k.type("tooo toool rooof, dooors mooon xooongs cooosc morozov ");
+        CHECK(k.text==L"too tool roof, doors moon xoóng coóc morozov ");
+        k.text.clear();
+        k.type("toool\bl toool\x1b");
+        CHECK(k.text==L"tool toool");
+        // What precedes a macro is measured on the screen: roof1, not rooof1.
+        k.text.clear();
+        e.reset();
+        e.prefs.entries=std::make_shared<Macros>(Macros{{L"rooof1ba",L"ok"},{L"tooo1ba",L"ok"}});
+        k.type("x rooof1ba tooo1ba ");
+        CHECK(k.text==L"x ok ok ");
+        k.text.clear();
+        e.prefs.spelling=false;
+        k.type("tooo rooof looool ");
+        CHECK(k.text==L"too ròo loôl ");
     } else if (test=="restore_chord") {
         // Right Ctrl+Shift+Z restore must release VK_RCONTROL with KEYEVENTF_EXTENDEDKEY
         // before injecting VK_BACK and restore VK_RCONTROL (not left Ctrl) after.

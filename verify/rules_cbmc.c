@@ -20,6 +20,12 @@ static _Bool composed, checked_prefix, replayed;
 static sk_transition result;
 static uint8_t flags;
 static uint32_t pressed;
+/* The one spelling asked for. session_cbmc checks when and on what. */
+static struct {
+    const uint32_t *at;
+    uint32_t text[SK_CAPACITY];
+    uint8_t length, keys;
+} spelt;
 
 /* Constant per entry point, so that symbolic execution separates the paths. */
 enum { COMPOSING_WORD, LITERAL_WORD, RESTORED_BACKSPACE };
@@ -62,6 +68,29 @@ void sk_retone(sk_state *s)
         s->text[i] = nondet_u32();
         __CPROVER_assume(i >= s->length || unicode(s->text[i]));
     }
+}
+
+uint8_t sk_spelt(const sk_state *s, uint8_t count, uint32_t *text)
+{
+    assert(!spelt.keys && path != LITERAL_WORD);
+    __CPROVER_assume(path != LITERAL_WORD);
+    if (s == &initial) assert(!s->literal);
+    else assert(s == &result.next && text == result.next.text);
+    assert(path == RESTORED_BACKSPACE || !(flags & (SK_NO_SPELL | SK_NO_RESTORE)));
+    assert(s->raw_length && s->raw_length <= count);
+    assert(count == (path == RESTORED_BACKSPACE ? initial.raw_length - 1 :
+                     initial.raw_length + (s != &initial)));
+    uint8_t n = nondet_u8();
+    __CPROVER_assume(n && n <= count);
+    for (unsigned i = 0; i < SK_CAPACITY; ++i) {
+        spelt.text[i] = nondet_u32();
+        __CPROVER_assume(i >= n || unicode(spelt.text[i]));
+        if (i < n) text[i] = spelt.text[i];
+    }
+    spelt.at = text;
+    spelt.length = n;
+    spelt.keys = s->raw_length;
+    return n;
 }
 
 /* On the NFC output alphabet every non-ASCII letter except đ/Đ is a
@@ -131,10 +160,10 @@ void sk_make_edit(const uint32_t *p, uint8_t n, const uint32_t *q,
 {
     assert(edit == &result.edit && p == initial.text && n == initial.length);
     assert(n <= SK_CAPACITY && m <= SK_CAPACITY);
-    if (q == initial.raw) {
+    if (q != result.next.text) {
         assert(!(flags & (SK_NO_SPELL | SK_NO_RESTORE)));
-        assert(m == initial.raw_length);
-    } else assert(q == result.next.text && m == result.next.length);
+        assert(spelt.keys == initial.raw_length && q == spelt.at && m == spelt.length);
+    } else assert(m == result.next.length);
     edit->erase_count = n;
     edit->insert_count = m; /* conservative full replacement for bounds */
 }
@@ -171,7 +200,7 @@ static void check(void)
     const int ok = sk_step_rules(&initial, k, flags, &result);
     assert(ok == valid);
     if (!ok) {
-        assert(!composed && !replayed);
+        assert(!composed && !replayed && !spelt.keys);
         assert(((unsigned char *)&result)[byte] == prior);
         return;
     }
@@ -212,13 +241,14 @@ static void check(void)
         int bypass = (w && !n && (simple || (flags & SK_FJWZ))) ||
                      (closed && (flags & SK_STRICT));
         assert(composed == !bypass);
-        /* The DFA can subsequently replace the candidate with raw text. */
+        /* The DFA can subsequently replace the candidate with its spelling. */
         if (t.literal == SK_RESTORED ||
             (t.literal == SK_PLAIN && !(flags & SK_NO_RESTORE))) {
             assert(!(flags & (SK_NO_SPELL | SK_NO_RESTORE)));
-            assert(t.length == t.raw_length);
-            if (i < t.length) assert(t.text[i] == t.raw[i]);
+            assert(spelt.keys == t.raw_length && t.length == spelt.length);
+            if (i < t.length) assert(t.text[i] == spelt.text[i]);
         } else {
+            assert(!spelt.keys);
             if (bypass) {
                 assert(t.length == n + 1 && t.text[n] == k);
                 if (i < n) assert(t.text[i] == s.text[i]);
@@ -238,6 +268,7 @@ static void check(void)
         }
     }
     if (s.length && k == SK_ESCAPE) {
+        assert(!spelt.keys);
         int unchanged = s.length == s.raw_length;
         for (unsigned j = 0; j < s.length; ++j)
             if (s.text[j] != s.raw[j]) unchanged = 0;
@@ -256,9 +287,9 @@ static void check(void)
         if (i < t.raw_length) assert(t.raw[i] == s.raw[i]);
         assert(t.literal == SK_COMPOSING || t.literal == SK_RESTORED);
         if (t.literal == SK_RESTORED) {
-            assert(t.length == t.raw_length);
-            if (i < t.length) assert(t.text[i] == s.raw[i]);
-        }
+            assert(spelt.keys && t.length == spelt.length);
+            if (i < t.length) assert(t.text[i] == spelt.text[i]);
+        } else assert(!spelt.keys);
     } else if (s.length && k == SK_BACKSPACE) {
         assert(t.length + 1 == s.length);
         if (i < t.length) assert(t.raw[i] == t.text[i]);

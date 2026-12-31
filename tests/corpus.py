@@ -90,6 +90,16 @@ def cases(mode):
                     ('google.com', 'google.com'),
                     # A late mark that completes a Vietnamese syllable wins.
                     ('mono theme sense', 'môn thêm sến'), ('mono\x1b', 'mono'),
+                    # The third o takes the hat back and is no letter itself.
+                    ('toool coool boool mooon toools tooola','tool cool bool moon tools toola'),
+                    ('ooo tooo booo Tooo TOOO','oo too boo Too TOO'),
+                    ('rooof dooor dooors mooons looose dooodle','roof door doors moons loose doodle'),
+                    ('ROOOF woood cooordinate','ROOF wood coordinate'),
+                    ('xooong cooocs cooosc xooongs booong xooosng','xoong coóc coóc xoóng boong xoóng'),
+                    ('toool\b','too'),('toool\bl','tool'),('cooocsk\b','coóc'),('tooi\bol','tool'),
+                    ('toool\x1b','toool'),('toool\b\x1b','tooo'),('rooof\x1b','rooof'),('xooong\x1b','xooong'),
+                    # Not that o: pressed later, a fourth one, or left by a deletion.
+                    ('morozov','morozov'),('loooong soooo looool','loooong soooo looool'),('ojoooo\b','oọo'),
                     ('iaw','iaw'),('niaw','niaw'),('beaw','beaw'),
                     ('iaw\b','ia'), ('iaw\bs','ía'), ('ddd','d'),('aaa','aa'),
                     ('aaaxq\b\b','aa'),('aaax\bq\b','aa'),('assx\bk\b','as'),
@@ -99,7 +109,7 @@ def cases(mode):
     else:
         yield from [('123456789','123456789'),('d9a8ng5','đặng'),('tie6ng1','tiếng'),
                     ('a66x\bq\b','a6'),('a11x\bk\b','a1'),('d99o\bq\b','d9'),
-                    ('Vie65t\x1b','Vie65t'),('A11','A1')]
+                    ('Vie65t\x1b','Vie65t'),('A11','A1'),('booo rooof2','booo rooof2')]
 
 def orthography(mode, modern):
     # Include early tone keys on a partially formed vowel pair.

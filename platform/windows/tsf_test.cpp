@@ -371,6 +371,26 @@ static void run(const std::string &test) {
         CHECK(h.press(27) && h.text==L"tiếng1ba");
         h.type(" tieengs1ba ");
         CHECK(h.text==L"tiếng1ba ok ");
+    } else if (test=="third_o") {
+        // The o that takes the hat back is no letter, in any way out of the word.
+        auto p=Preferences::read(true);
+        h.type("tooo rooof ");
+        CHECK(h.text==L"too ròo ");
+        h.select(0,static_cast<LONG>(h.text.size()));
+        p.spelling=p.macros=true;
+        CHECK(p.save() && p.replaceMacros({{L"rooof1ba",L"ok"}}));
+        h.type("tooo toool rooof dooors mooon xooongs cooosc morozov ");
+        CHECK(h.text==L"too tool roof doors moon xoóng coóc morozov ");
+        h.select(0,static_cast<LONG>(h.text.size()));
+        h.type("toool\bl");
+        CHECK(h.text==L"tool" && h.press(27) && h.text==L"toool" && !h.press(' '));
+        h.type("rooof1ba ");
+        CHECK(h.text==L"toool ok ");
+        // Taking the space back reopens the word with all its keys.
+        h.type("mooo \bs");
+        CHECK(h.text==L"toool ok móo");
+        h.type(" bafc ");
+        CHECK(h.text==L"toool ok moos bafc ");
     } else if (test=="settings") {
         auto p=Preferences::read(true);
         p.macros=true;

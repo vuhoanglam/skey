@@ -220,9 +220,14 @@ struct Smoke {
         p.methodIndex = 0
         precondition(result("w tw uw ") == "ư tư ư ")
         precondition(result("bafc, text texxt wwe dddo ") == "bafc, text text we do ")
+        // The o that takes the hat back is no letter, in any way out of the word.
+        precondition(result("tooo toool rooof, dooors mooon xooongs cooosc morozov ") ==
+                     "too tool roof, doors moon xoóng coóc morozov ")
+        precondition(result("toool\u{8}l ") == "tool " && result("toool\u{1b}") == "toool")
         p.custom.spelling = false
         precondition(p.rules == UInt8(SK_NO_SPELL | SK_NO_RESTORE))
         precondition(result("bafc, text texxt wwe dddo ") == "bàc, tẽt text we do ")
+        precondition(result("tooo rooof looool ") == "too ròo loôl ")
         p.custom.spelling = true
         precondition(p.rules == 0)
         p.custom.freeTone = false
@@ -249,6 +254,7 @@ struct Smoke {
         p.custom.macros = macros
         p.custom.expand = true
         p.custom.macros["tieengs1ba"] = "ok"
+        p.custom.macros["rooof1ba"] = "ok"
         let long = String(repeating: "a", count: 19) + "🚀" + String(repeating: "ế", count: 23)
         p.custom.macros["xy"] = long
         for vietnamese in [true, false] {
@@ -273,6 +279,10 @@ struct Smoke {
         precondition(target.document == "tiếng1ba ok ")
         target.type("1b\u{8}as as\u{1b} ")
         precondition(target.document == "tiếng1ba ok 1á as ")
+        p.custom.spelling = true
+        let repaired = Editor(p) // erases roof1ba as shown, not rooof1ba
+        repaired.type("x rooof1ba ")
+        precondition(repaired.document == "x ok ")
         target.type("x")
         target.send(.click)
         target.type("y ")

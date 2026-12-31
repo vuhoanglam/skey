@@ -14,7 +14,9 @@ static sk_state initial;
 static sk_transition word;
 static uint32_t key;
 static uint8_t flags;
-static _Bool matches, called;
+static _Bool matches, called, asked;
+static uint32_t spelt[SK_CAPACITY];
+static uint8_t spelt_length;
 
 int sk_init_options(sk_state *s, uint8_t method, uint8_t modern)
 {
@@ -38,6 +40,21 @@ int sk_step_rules(const sk_state *s, uint32_t k, uint8_t rules, sk_transition *o
     }
     *out = word;
     return 1;
+}
+
+/* An arbitrary word no longer than the keys, asked about the whole input. */
+uint8_t sk_spelt(const sk_state *s, uint8_t n, uint32_t *text)
+{
+    assert(!asked && s == &initial && n == initial.raw_length);
+    assert(word.action == SK_EDIT_COMMIT);
+    asked = 1;
+    spelt_length = nondet_u8();
+    __CPROVER_assume(spelt_length <= n);
+    for (unsigned i = 0; i < SK_CAPACITY; ++i) {
+        spelt[i] = nondet_u32();
+        if (i < spelt_length) text[i] = spelt[i];
+    }
+    return spelt_length;
 }
 
 int sk_step(const sk_state *s, uint32_t k, sk_transition *out)
@@ -110,16 +127,18 @@ int main(void)
     if (out.word.action == SK_EDIT) {
         assert(!p->blocked && p->prefix_length == m.prefix_length);
     } else {
-        /* Only committed text belongs to the prefix. A boundary repair
-         * commits raw instead of display; the passed key follows both. */
-        int raw = out.word.action == SK_EDIT_COMMIT;
-        unsigned n = out.word.action == SK_PASS ? 0 : raw ? initial.raw_length : initial.length;
+        /* Only committed text belongs to the prefix. A boundary repair commits
+         * the spelling instead of the display, as session_cbmc shows for the
+         * same question. The passed key follows both. */
+        int repaired = out.word.action == SK_EDIT_COMMIT;
+        assert(asked == repaired);
+        unsigned n = out.word.action == SK_PASS ? 0 : repaired ? spelt_length : initial.length;
         unsigned last = m.prefix_length + n;
         assert(p->blocked == (last >= SK_CAPACITY));
         if (!p->blocked) {
             assert(p->prefix_length == last + 1 && p->prefix[last] == key);
             if (i < n)
-                assert(p->prefix[m.prefix_length + i] == (raw ? initial.raw[i] : initial.text[i]));
+                assert(p->prefix[m.prefix_length + i] == (repaired ? spelt[i] : initial.text[i]));
         }
     }
     return 0;

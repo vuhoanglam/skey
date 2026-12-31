@@ -25,4 +25,5 @@ check check_double_o 6
 check check_late_hat 6 src/phonology.c
 check check_foreign 7
 check check_retone 5
+check check_spelt 9
 check check_long 9

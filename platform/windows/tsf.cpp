@@ -559,10 +559,11 @@ public:
             const WCHAR *data=r.expansion.data();
             LONG length=static_cast<LONG>(r.expansion.size());
             if (!length) {
-                const bool repair=word.action==SK_EDIT_COMMIT;
-                length=repair ? r.before.raw_length : word.next.length;
-                auto text=repair ? r.before.raw : word.next.text;
-                for (LONG i=0;i<length;++i) buffer[i]=static_cast<WCHAR>(text[i]);
+                const auto &edit=word.edit;
+                const LONG kept=r.before.length-edit.erase_count;
+                length=kept+edit.insert_count;
+                for (LONG i=0;i<length;++i)
+                    buffer[i]=static_cast<WCHAR>(i<kept ? r.before.text[i] : edit.insert[i-kept]);
                 data=buffer;
             }
             hr=range->SetText(cookie,0,data,length);

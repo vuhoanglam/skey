@@ -1916,6 +1916,9 @@ bool App::checkWindow() {
     sendKeys(Sample,L"bafc,");
     if (value(child[Sample])!=L"tiếng bafc,") return false;
     press(Clear);
+    sendKeys(Sample,L"tooo toool rooof, dooors ");
+    if (value(child[Sample])!=L"too tool roof, doors ") return false;
+    press(Clear);
     sendKeys(Sample,L"as\x1b");
     if (value(child[Sample])!=L"as") return false;
     press(Clear);

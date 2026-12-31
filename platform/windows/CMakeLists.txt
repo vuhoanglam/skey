@@ -43,9 +43,9 @@ if(BUILD_TESTING)
     endforeach()
   endfunction()
   windows_cases(tsf_mock "tsf_test.cpp;tsf.cpp"
-    composition terminated transitory selection caret suggestion sandbox denied reentrant escape fields backend resume macros settings)
+    composition terminated transitory selection caret suggestion sandbox denied reentrant escape fields backend resume macros third_o settings)
   windows_cases(hook_engine "hook_test.cpp;hook.cpp"
-    injected unicode altgr isolation focus click pending navigation chords toggle profiles rules restore restore_chord autocomplete ime)
+    injected unicode altgr isolation focus click pending navigation chords toggle profiles rules restore third_o restore_chord autocomplete ime)
   target_link_libraries(hook_engine PRIVATE imm32)
   windows_cases(updates "updates_test.cpp" release child urls checksum cng)
   target_link_libraries(updates PRIVATE runtimeobject winhttp bcrypt shell32)

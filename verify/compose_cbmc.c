@@ -246,6 +246,42 @@ void check_retone(void)
     assert(s.text[2] == forms[w[2] * 12u + (second ? tone : 0)]);
 }
 
+/* Any keys and any display up to a full syllable and one more key, in place or
+ * not, and any later keys within that bound, which are letters. The specification scans forwards for the last run of plain o in each.
+ * Two on screen from exactly three keys, or from a hat a deletion left and one
+ * key, is the hat taken back. Everything else is the keys unchanged. */
+void check_spelt(void)
+{
+    sk_state s = nondet_state();
+    __CPROVER_assume(s.method <= SK_VNI && s.length && s.length <= s.raw_length);
+    const uint8_t count = nondet_u8();
+    __CPROVER_assume(s.raw_length <= count && count <= MAX_DISPLAY + 1);
+    unsigned shown = 0, typed = 0, end = 0;
+    for (unsigned i = 0; i < count; ++i) __CPROVER_assume(scalar(s.raw[i]));
+    for (unsigned i = 0; i < s.raw_length; ++i) {
+        __CPROVER_assume(i >= s.length || scalar(s.text[i]));
+        if (i < s.length && form(s.text[i]) / 12 == O)
+            shown = i && form(s.text[i-1]) / 12 == O ? shown + 1 : 1;
+        if (form(s.raw[i]) / 12 == O) {
+            typed = i && end == i ? typed + 1 : 1;
+            end = i + 1;
+        }
+    }
+    const int back = s.method == SK_TELEX && shown == 2;
+    const int third = back && typed == 3;
+    const int hat = back && typed == 1 && end > 1 && form(s.raw[end-2]) / 12 == O_HAT;
+    const sk_state prior = s;
+    uint32_t other[SK_CAPACITY];
+    uint32_t *text = nondet_bool() ? s.text : other;
+    const unsigned n = sk_spelt(&s, count, text);
+    assert(n == count - (unsigned)third && n);
+    unsigned i = nondet_u8();
+    __CPROVER_assume(i < n);
+    assert(s.raw[i] == prior.raw[i] && s.raw_length == prior.raw_length);
+    const uint32_t key = prior.raw[i + (third && i + 2 >= end)];
+    assert(text[i] == (hat && i + 2 == end ? forms[O * 12u + form(key) % 12] : key));
+}
+
 /* Check one arbitrary edge of each three-step trace, with the preceding
  * expected display as input. This keeps a single composer in the formula. */
 void check_double_o(void)

@@ -23,7 +23,15 @@ extern _Bool nondet_bool(void);
 static sk_state initial, candidate;
 static sk_transition result;
 static _Bool prefix_ok, final_ok;
-static _Bool composed, checked_prefix, checked_final, edited, targeted_raw, replayed, retoned;
+static _Bool lone; /* a replayed key met a single letter */
+static _Bool composed, checked_prefix, checked_final, edited, committed, replayed, retoned;
+
+/* The one spelling asked for: an arbitrary word no longer than the keys. */
+static struct {
+    const uint32_t *at;
+    uint32_t text[SK_CAPACITY];
+    uint8_t length, keys; /* keys: how many made the word fail, 0 if not asked */
+} spelt;
 
 /* An arbitrary deterministic composer. Row k is the word it makes of the
  * first k raw keys, whether the last one cancelled and what the DFA says. */
@@ -95,6 +103,7 @@ void sk_compose(sk_state *s, uint32_t key)
     assert(key == initial.raw[k - 1]);
     assert(k == 1 || usable(k - 1));
     assert(equals_fold(s->text, s->length, k - 1));
+    lone = s->length == 1;
     const uint8_t n = fold.length[k];
     __CPROVER_assume(n != 0 && s->length <= n && n <= s->raw_length);
     s->length = n;
@@ -103,6 +112,7 @@ void sk_compose(sk_state *s, uint32_t key)
         s->text[i] = fold.text[k * SK_CAPACITY + i];
         __CPROVER_assume(i >= n || unicode(s->text[i]));
     }
+    if (path == RESTORED_BACKSPACE) candidate = *s;
 }
 
 /* Any other word of the same length. compose_cbmc checks the letters. */
@@ -117,6 +127,48 @@ void sk_retone(sk_state *s)
         __CPROVER_assume(i >= s->length || unicode(s->text[i]));
     }
     candidate = *s;
+}
+
+/* Asked once, about the word as it failed: next right after the last key, the
+ * rebuilt copy at the first key that stops it, or the word at a boundary. */
+uint8_t sk_spelt(const sk_state *s, uint8_t count, uint32_t *text)
+{
+    assert(!spelt.keys && path != LITERAL_WORD);
+    __CPROVER_assume(path != LITERAL_WORD);
+    const unsigned k = s->raw_length;
+    if (s == &initial) {
+        assert(checked_final && !final_ok && count == k);
+    } else {
+        assert(s == &result.next && text == result.next.text);
+        if (path == RESTORED_BACKSPACE) {
+            /* The row just composed. As when typing, cancelling a lone đ
+             * leaves one letter of it. */
+            assert(k == candidate.raw_length && k < initial.raw_length && !usable(k));
+            assert(count == initial.raw_length - 1);
+            const int stroke = candidate.literal == SK_CANCELLED && lone &&
+                               initial.method == SK_TELEX &&
+                               (initial.raw[k - 1] == 'd' || initial.raw[k - 1] == 'D');
+            assert(s->length == (stroke ? 1 : candidate.length));
+        } else {
+            assert(checked_prefix && !prefix_ok && s->length == candidate.length);
+            assert(k == initial.raw_length + 1u && count == k);
+        }
+    }
+    for (unsigned i = 0; i < SK_CAPACITY; ++i) {
+        assert(s == &initial || i >= s->length || s->text[i] == candidate.text[i]);
+        assert(i >= count || i >= initial.raw_length || s->raw[i] == initial.raw[i]);
+    }
+    uint8_t n = nondet_u8();
+    __CPROVER_assume(n && n <= count);
+    for (unsigned i = 0; i < SK_CAPACITY; ++i) {
+        spelt.text[i] = nondet_u32();
+        __CPROVER_assume(i >= n || unicode(spelt.text[i]));
+        if (i < n) text[i] = spelt.text[i];
+    }
+    spelt.at = text;
+    spelt.length = n;
+    spelt.keys = (uint8_t)k;
+    return n;
 }
 
 /* Independent answers, including combinations a real lexicon could rule out. */
@@ -151,9 +203,11 @@ void sk_make_edit(const uint32_t *before, uint8_t n,
     assert(!edited && before == initial.text && n == initial.length);
     assert(edit == &result.edit && n <= SK_CAPACITY && m <= SK_CAPACITY);
     edited = 1;
-    targeted_raw = after == initial.raw;
-    if (targeted_raw) assert(m == initial.raw_length);
-    else assert(after == result.next.text && m == result.next.length);
+    committed = after != result.next.text;
+    if (committed) {
+        assert(spelt.keys && after == spelt.at && m == spelt.length);
+        for (unsigned j = 0; j < SK_CAPACITY; ++j) assert(j >= m || after[j] == spelt.text[j]);
+    } else assert(m == result.next.length);
 
     *edit = nondet_edit();
     __CPROVER_assume(edit->erase_count <= n && edit->insert_count <= m);
@@ -222,7 +276,7 @@ static void check(void)
     assert(ok == unicode(k));
     const sk_state *p = &t.next;
     if (!ok) {
-        assert(!edited && !composed && !checked_final && !checked_prefix && !replayed);
+        assert(!edited && !composed && !checked_final && !checked_prefix && !replayed && !spelt.keys);
         assert(p->modern == prior.next.modern);
         assert(t.action == prior.action && p->method == prior.next.method);
         assert(p->length == prior.next.length && p->raw_length == prior.next.raw_length);
@@ -266,14 +320,14 @@ static void check(void)
         assert(checked_final == (s.length && !s.literal &&
                                  !(flags & (SK_NO_SPELL | SK_NO_RESTORE))));
         assert(edited == (checked_final && !final_ok));
-        assert(targeted_raw == edited);
+        assert(committed == edited && !!spelt.keys == edited);
         int repaired = edited && (t.edit.erase_count || t.edit.insert_count);
         assert(t.action == (repaired ? SK_EDIT_COMMIT : s.length ? SK_COMMIT : SK_PASS));
         if (!repaired) assert(!t.edit.erase_count && !t.edit.insert_count);
         if (edited) {
-            assert(t.edit.erase_count <= s.length && t.edit.insert_count <= s.raw_length);
-            assert(s.length - t.edit.erase_count == s.raw_length - t.edit.insert_count);
-            if (!repaired && i < s.length) assert(s.text[i] == s.raw[i]);
+            assert(t.edit.erase_count <= s.length && t.edit.insert_count <= spelt.length);
+            assert(s.length - t.edit.erase_count == spelt.length - t.edit.insert_count);
+            if (!repaired && i < s.length) assert(s.text[i] == spelt.text[i]);
         }
         assert(!p->length && !p->raw_length);
         int suppress = (s.raw_length == SK_CAPACITY || (!s.length && s.literal))
@@ -281,26 +335,29 @@ static void check(void)
         assert(p->literal == (suppress ? SK_PLAIN : SK_COMPOSING));
         return;
     }
-    assert(!checked_final && edited && !targeted_raw);
+    assert(!checked_final && edited && !committed);
     assert(t.action == SK_EDIT);
     assert(t.edit.erase_count <= s.length && t.edit.insert_count <= p->length);
     assert(s.length - t.edit.erase_count == p->length - t.edit.insert_count);
     if (path == RESTORED_BACKSPACE) {
-        /* Exactly the word those keys compose, or the keys themselves
-         * when the composer cancels or the DFA rejects one of them. */
+        /* Exactly the word those keys compose. If the composer cancels or the
+         * DFA rejects one, their spelling as of the first such key. */
         const unsigned n = s.raw_length - 1;
-        int whole = 1;
-        for (unsigned j = 1; j <= SK_CAPACITY; ++j)
-            if (j <= n && !usable(j)) whole = 0;
+        unsigned stop = 0;
+        for (unsigned j = SK_CAPACITY; j; --j)
+            if (j <= n && !usable(j)) stop = j;
+        const int whole = !stop;
+        assert(spelt.keys == stop);
         assert(p->raw_length == n && p->literal == (whole ? SK_COMPOSING : SK_RESTORED));
         if (i < n) assert(p->raw[i] == s.raw[i]);
         if (!whole) {
-            assert(p->length == n);
-            if (i < n) assert(p->text[i] == s.raw[i]);
+            assert(p->length == spelt.length);
+            if (i < p->length) assert(p->text[i] == spelt.text[i]);
         }
         for (unsigned j = 0; j < SK_CAPACITY; ++j)
             assert(!whole || j != n || equals_fold(p->text, p->length, j));
     } else if (k == SK_BACKSPACE) {
+        assert(!spelt.keys);
         assert(p->length + 1 == s.length && p->raw_length == p->length);
         assert(retoned == !p->literal);
         if (i < p->length) {
@@ -309,7 +366,8 @@ static void check(void)
         }
         assert(p->literal == (p->length && s.literal == SK_EXPLICIT ?
                               SK_EXPLICIT : SK_COMPOSING));
-    } else if (k == SK_ESCAPE) {
+    } else if (k == SK_ESCAPE) { /* every key, whatever the spelling drops */
+        assert(!spelt.keys);
         assert(p->length == s.raw_length && p->raw_length == s.raw_length);
         assert(p->literal == SK_EXPLICIT);
         if (i < p->length) assert(p->text[i] == s.raw[i] && p->raw[i] == s.raw[i]);
@@ -324,14 +382,16 @@ static void check(void)
             for (unsigned j = 1; j <= SK_CAPACITY; ++j)
                 if (j <= s.raw_length && !usable(j)) same = 0;
             assert(p->literal == (same ? SK_RESTORED : SK_PLAIN));
-            assert(p->length == p->raw_length);
-            if (i < p->length) assert(p->text[i] == p->raw[i]);
+            assert(spelt.keys && p->length == spelt.length);
+            if (i < p->length) assert(p->text[i] == spelt.text[i]);
         } else if (s.literal) {
+            assert(!spelt.keys);
             assert(p->literal == (s.literal == SK_CANCELLED ? SK_PLAIN : s.literal));
             assert(p->length == s.length + 1);
             assert(p->text[s.length] == k);
             if (i < s.length) assert(p->text[i] == s.text[i]);
         } else {
+            assert(!spelt.keys);
             int stroke = candidate.literal == SK_CANCELLED && s.method == SK_TELEX &&
                          s.length == 1 && (k == 'd' || k == 'D');
             assert(p->literal == (checked_prefix && !prefix_ok ? SK_PLAIN : candidate.literal));

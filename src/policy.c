@@ -1,4 +1,5 @@
 #include "skey.h"
+#include "compose.h"
 #include "key.h"
 
 const char *sk_macro_keys(const sk_macro *macro)
@@ -40,9 +41,10 @@ static void track(const sk_state *state, const sk_macro *before, uint32_t key,
     /* A passed alphanumeric commits the active word (possibly repaired),
      * then the client inserts the key. Neither belongs to the next word. */
     if (out->word.action != SK_PASS) {
-        const int raw = out->word.action == SK_EDIT_COMMIT;
-        const uint8_t n = raw ? state->raw_length : state->length;
-        const uint32_t *text = raw ? state->raw : state->text;
+        const int repaired = out->word.action == SK_EDIT_COMMIT;
+        uint32_t spelt[SK_CAPACITY];
+        const uint8_t n = repaired ? sk_spelt(state, state->raw_length, spelt) : state->length;
+        const uint32_t *text = repaired ? spelt : state->text;
         if (next->prefix_length + n >= SK_CAPACITY) {
             next->blocked = 1;
             return;

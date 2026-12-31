@@ -90,6 +90,14 @@ static void isolation(void)
     type(&c, "ab");
     CHECK(press(&c, ' ', 1).lookup);
 
+    /* roof2, not the five keys: a macro erases exactly this prefix. */
+    type(&c, "rooof");
+    p = press(&c, '2', 1);
+    const uint32_t roof[] = {'r','o','o','f','2'};
+    CHECK(p.word.action == SK_EDIT_COMMIT && !strcmp(c.macro.keys, "rooof2"));
+    CHECK(c.macro.prefix_length == 5 && !memcmp(c.macro.prefix, roof, sizeof roof));
+    CHECK(press(&c, ' ', 1).lookup);
+
     type(&c, "texxt");
     p = press(&c, '1', 1);
     CHECK(p.word.action == SK_COMMIT && !strcmp(c.macro.keys, "texxt1"));

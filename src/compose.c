@@ -342,3 +342,30 @@ void sk_retone(sk_state *s)
     const unsigned tone = v.end ? current_tone(s->text, v) : 0;
     if (tone) place_tone(s->text, v, s->length, tone, s->modern);
 }
+
+/* Plain o in a row up to the last one. *end moves to just after it. */
+static unsigned last_o(const uint32_t *p, unsigned *end)
+{
+    unsigned n = 0;
+    while (*end && row(p[*end-1]) != O) --*end;
+    while (n < *end && row(p[*end-1-n]) == O) ++n;
+    return n;
+}
+
+uint8_t sk_spelt(const sk_state *s, uint8_t n, uint32_t *text)
+{
+    unsigned shown = s->length, typed = s->raw_length, length = 0;
+    /* Three keys that show two letters. morozov takes its hat back later, with
+     * an o of its own, and more than three are left as they were typed. */
+    const int pair = s->method == SK_TELEX && last_o(s->text, &shown) == 2;
+    const unsigned count = last_o(s->raw, &typed);
+    /* A deletion leaves the hat itself in raw: tooi, Backspace, o. */
+    const int hat = pair && count == 1 && typed > 1 && row(s->raw[typed-2]) == O_HAT;
+    for (unsigned i = 0; i < n; ++i) {
+        if (pair && count == 3 && i == typed-2) continue;
+        text[length] = s->raw[i];
+        if (hat && i == typed-2) shape(&text[length], O);
+        ++length;
+    }
+    return (uint8_t)length;
+}

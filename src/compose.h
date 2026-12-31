@@ -7,4 +7,9 @@ void sk_compose(sk_state *s, uint32_t key);
 
 /* After a deletion, move the tone to where the remaining letters carry it. */
 void sk_retone(sk_state *s);
+
+/* The first n keys as letters, for a word that raw_length keys showed to be no
+ * syllable. A third o in Telex only takes the hat back (tooo shows too), so it
+ * adds no letter: toool is tool. Writes 1 to n letters and returns how many. */
+uint8_t sk_spelt(const sk_state *s, uint8_t n, uint32_t *text);
 #endif

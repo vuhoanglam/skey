@@ -34,10 +34,19 @@ static void trim(sk_state *s)
     s->raw_length = s->length;
 }
 
-static void restore(sk_state *s, uint8_t reason)
+static void restore(sk_state *s)
 {
     for (unsigned i = 0; i < s->raw_length; ++i) s->text[i] = s->raw[i];
     s->length = s->raw_length;
+    s->literal = SK_EXPLICIT;
+}
+
+/* The key at raw_length ruled out every syllable. The others up to n are
+ * letters. Only Escape shows all the keys. */
+static void give_up(sk_state *s, uint8_t n, uint8_t reason)
+{
+    s->length = sk_spelt(s, n, s->text);
+    s->raw_length = n;
     s->literal = reason;
 }
 
@@ -67,7 +76,8 @@ static inline int extend(sk_state *s, uint32_t key, uint8_t rules)
     return (rules & SK_NO_SPELL) || s->literal || possible(s, rules);
 }
 
-/* Retype the first n raw keys. Zero if they stop composing on the way. */
+/* Retype the first n raw keys. Zero if they stop composing on the way, with
+ * raw_length at the key that did it. */
 static int rebuild(sk_state *s, const sk_state *from, uint8_t n, uint8_t rules)
 {
     *s = (sk_state){0};
@@ -113,14 +123,11 @@ int sk_step(const sk_state *s, uint32_t key, sk_transition *out)
     if (s->length && (key == SK_BACKSPACE || (key == SK_ESCAPE && escape_restores(s)))) {
         if (key == SK_BACKSPACE && s->literal == SK_RESTORED) {
             const uint8_t n = (uint8_t)(s->raw_length - 1);
-            if (!rebuild(&out->next, s, n, rules)) {
-                out->next.raw_length = n;
-                restore(&out->next, SK_RESTORED);
-            }
+            if (!rebuild(&out->next, s, n, rules)) give_up(&out->next, n, SK_RESTORED);
         } else {
             out->next = *s;
             if (key == SK_BACKSPACE) trim(&out->next);
-            else restore(&out->next, SK_EXPLICIT);
+            else restore(&out->next);
         }
     } else if (typing && !overflow && (s->length || !s->literal)) {
         sk_state *next = &out->next;
@@ -132,7 +139,7 @@ int sk_step(const sk_state *s, uint32_t key, sk_transition *out)
             if (s->literal == SK_CANCELLED) next->literal = SK_PLAIN;
         } else if (!extend(next, key, rules)) {
             if (rules & SK_NO_RESTORE) next->literal = SK_PLAIN;
-            else restore(next, rebuilds(s, rules) ? SK_RESTORED : SK_PLAIN);
+            else give_up(next, next->raw_length, rebuilds(s, rules) ? SK_RESTORED : SK_PLAIN);
         }
     } else {
         *out = (sk_transition){0};
@@ -143,7 +150,9 @@ int sk_step(const sk_state *s, uint32_t key, sk_transition *out)
          * Repair and boundary pass-through are one event at the host. */
         if (!(rules & (SK_NO_SPELL | SK_NO_RESTORE)) && s->length &&
             !s->literal && !allowed(s, rules)) {
-            sk_make_edit(s->text, s->length, s->raw, s->raw_length, &out->edit);
+            uint32_t spelt[SK_CAPACITY];
+            const uint8_t n = sk_spelt(s, s->raw_length, spelt);
+            sk_make_edit(s->text, s->length, spelt, n, &out->edit);
             if (out->edit.erase_count || out->edit.insert_count)
                 out->action = SK_EDIT_COMMIT;
         }

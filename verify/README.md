@@ -22,16 +22,17 @@ Ngoại trừ `compose`, các lệnh CBMC dùng giới hạn mở vòng lặp 33
 
 - Hàm ghép chữ được giả định giữ nguyên kiểu gõ, lựa chọn vị trí dấu và lịch sử đã thêm phím, trả một chuỗi Unicode hợp lệ không rỗng, không ngắn đi và không dài hơn lịch sử, cùng cờ đang ghép hoặc vừa hủy.
 - Hàm tính phép sửa được giả định trả về số lượng xóa và chèn hợp lệ, hai số cùng bằng 0 khi và chỉ khi hai chuỗi bằng nhau. Địa chỉ, độ dài và đích sửa thực tế được kiểm tra. Nội dung phép sửa được chứng minh riêng cho mã C bằng CBMC và WP.
+- Hàm viết từ hỏng thành chữ (`sk_spelt`) được giả định trả một chuỗi Unicode bất kỳ, dài từ 1 đến số phím cần viết. Mô hình kiểm tra hàm chỉ được hỏi một lần, đúng lúc từ hỏng, đúng từ và đúng lịch sử; kết quả phải đến nguyên vẹn phép sửa hoặc trạng thái mới. Escape không hỏi hàm này và luôn trả đủ phím. Nội dung chuỗi do `check_spelt` kiểm tra.
 
 Escape trong phiên trống phải trả `SK_PASS`; khi đã khóa nguyên văn hoặc đang ở `SK_PLAIN` / `SK_RESTORED` và văn bản khớp lịch sử, phải trả `SK_COMMIT` không sửa. Trường hợp còn lại của từ đang gõ phải phục hồi và khóa bằng `SK_EDIT`.
 
-Ở `SK_RESTORED`, Backspace bỏ phím thô cuối rồi dựng lại từ. Mô hình coi hàm ghép chữ và DFA là hai hàm tất định bất kỳ, cho bởi bảng từ tạo thành sau từng phím thô. Mỗi bước dựng lại phải nhận đúng từ ở hàng trước và phím thô kế tiếp. Kết quả phải là đúng hàng cuối ở trạng thái đang ghép, hoặc đúng các phím thô còn lại ở `SK_RESTORED` nếu có phím bị hủy hay bị DFA từ chối.
+Ở `SK_RESTORED`, Backspace bỏ phím thô cuối rồi dựng lại từ. Mô hình coi hàm ghép chữ và DFA là hai hàm tất định bất kỳ, cho bởi bảng từ tạo thành sau từng phím thô. Mỗi bước dựng lại phải nhận đúng từ ở hàng trước và phím thô kế tiếp. Kết quả phải là đúng hàng cuối ở trạng thái đang ghép, hoặc `SK_RESTORED` nếu có phím bị hủy hay bị DFA từ chối: đúng chuỗi `sk_spelt` viết ra cho các phím thô còn lại, với từ hỏng ở phím đầu tiên như vậy.
 
 Khi một phím làm từ bị khôi phục, trạng thái mới là `SK_RESTORED` khi và chỉ khi lịch sử trước phím đó dựng lại đúng từ đang hiển thị; nếu không, phải là `SK_PLAIN`. Hai điều này cùng cho thấy Backspace ngay sau đó trả lại đúng từ cũ. Bước ghép hai điều kiện không nằm trong mô hình; [`replay.h`](../tests/replay.h) kiểm tra trực tiếp trên mã thật.
 
 `rules` chạy thêm mô hình phiên với `SKEY_CUSTOM_RULES`: cùng `transition.h`, mọi mặt nạ hợp lệ và một hàm bọc bất kỳ, kiểm tra cả việc truyền đúng mặt nạ ở từng bước dựng lại. Hàm bọc thật được kiểm tra riêng khi gõ một phím từ mọi trạng thái đang ghép. `session` và `rules` tách ba điểm vào `composing`, `literal` và `backspace`; hợp lại chúng bao phủ mọi trạng thái và phím.
 
-`policy` chạy mã C của `track` và `sk_host_step`, giả định khởi tạo và bước từ thành công. Mô hình kiểm tra số lần gọi, đối số và ảnh hưởng của hành động lên lịch sử gõ tắt, không chứng minh kết quả ghép chữ hoặc việc đọc/ghi thực tế của ứng dụng. CBMC 6.11 không xử lý được toán tử điều kiện giữa mảng và 0 trong hai hàm truy cập cho Swift; lệnh chỉ loại hai định nghĩa đó khỏi bản tạm. CTest `policy` gọi thư viện đầy đủ.
+`policy` chạy mã C của `track` và `sk_host_step`, giả định khởi tạo và bước từ thành công. Mô hình kiểm tra số lần gọi, đối số và ảnh hưởng của hành động lên lịch sử gõ tắt. Khi chốt từ hỏng, tiền tố phải là đúng chuỗi `sk_spelt` viết ra cho từ đó, cùng câu hỏi mà `session` đã kiểm tra. Mô hình không chứng minh kết quả ghép chữ hoặc việc đọc/ghi thực tế của ứng dụng. CBMC 6.11 không xử lý được toán tử điều kiện giữa mảng và 0 trong hai hàm truy cập cho Swift; lệnh chỉ loại hai định nghĩa đó khỏi bản tạm. CTest `policy` gọi thư viện đầy đủ.
 
 ## Từ mô hình đến bảng đã biên dịch
 
@@ -58,5 +59,6 @@ Quy trình này cho kết quả 18 mục Qed và 24 mục Z3. Có thể gọi `.
 - `check_late_hat`: chữ a, e, o gõ lại sau n hoặc t (`khongo`, `mataj`), với cả sáu thanh. Mũ chỉ được đặt khi ra âm tiết hợp lệ. Chữ kế tiếp giữ mũ nếu còn ghép được, nếu không thì trả lại các phím đã gõ. Điểm vào này dùng bảng vần thật của `src/phonology.c`.
 - `check_foreign`: mũ trễ và thanh theo cả hai thứ tự rồi nhấn lặp phím cuối (`monsoo`, `tomorr`).
 - `check_retone`: các vần ao, ua, ia, oa và âm đầu qu sau khi xóa phụ âm cuối, sáu thanh, hai kiểu dấu. Thanh về đúng chỗ của vần mở, các chữ giữ nguyên.
+- `check_spelt`: 1–8 phím và chữ hiển thị là giá trị Unicode bất kỳ, từ hỏng ở phím bất kỳ trong đó, ghi tại chỗ hoặc ra mảng khác. So từng ký tự với phép quét xuôi: chỉ bỏ một o khi màn hình có đúng hai o liền nhau từ đúng ba phím o liền nhau, hoặc bỏ mũ của ô do Backspace để lại. Mọi trường hợp khác giữ nguyên các phím.
 
 Đây không phải chứng minh `sk_compose` trên mọi chuỗi Unicode dài 2–7 hoặc mọi phiên 32 phím. Trừ `check_late_hat`, mọi điểm vào nhận câu trả lời tùy ý từ bộ lọc âm tiết, nên kết quả không phụ thuộc vào bảng vần. Kiểm tra giới hạn và tính hợp lệ của Unicode không xác nhận toàn bộ chính tả.
