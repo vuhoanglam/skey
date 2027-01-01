@@ -78,3 +78,11 @@ static inline void compose_key(sk_state *next, uint32_t key, uint8_t rules)
 
 #define SKEY_CUSTOM_RULES
 #include "transition.h"
+
+int sk_continues(const sk_state *word, uint32_t key, uint8_t rules)
+{
+    const uint8_t spelt = (uint8_t)(rules & ~(SK_NO_SPELL | SK_NO_RESTORE));
+    sk_transition t;
+    return key > ' ' && word && word->length && !word->literal &&
+           sk_step_rules(word, key, spelt, &t) && t.action == SK_EDIT && !t.next.literal;
+}

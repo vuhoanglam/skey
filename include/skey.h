@@ -73,6 +73,11 @@ enum {
     SK_STRICT = 16, SK_FJWZ = 32
 };
 int sk_step_rules(const sk_state *state, uint32_t key, uint8_t rules, sk_transition *out);
+/* A space ended word and was deleted. Returns 1 if key goes on with word,
+ * which a host may then reopen: it gives vao a tone, or makes tie into tien.
+ * Otherwise key starts a word of its own, as n does after vao. Judged with the
+ * spelling filters on whatever the rules, so hello still takes a plain s. */
+int sk_continues(const sk_state *word, uint32_t key, uint8_t rules);
 
 /* Optional per-client macro history, zero-init at a token boundary.
  * keys includes the active word. prefix is only the text already committed

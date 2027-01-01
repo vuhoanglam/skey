@@ -47,6 +47,9 @@ final class HookEngine {
 
     private var state = sk_state()
     private var history = sk_macro()
+    /// The word a space ended. Deleting that space gives it back.
+    private var closed: (word: sk_state, macro: sk_macro)?
+    private var spaceDeleted = false
     private var gesture = ModifierGesture()
     private var consumed = Set<UInt16>()
     private var backspaced = false
@@ -100,6 +103,8 @@ final class HookEngine {
 
     private func reset() {
         history = sk_macro()
+        closed = nil
+        spaceDeleted = false
         backspaced = false
         // An unrelated shortcut can leave two modifiers held as it unwinds.
         // Keep cancelling until all flags are up.
@@ -162,7 +167,7 @@ final class HookEngine {
                 // Suggestions follow typing, so a repeated Backspace cannot meet one,
                 // even while Accessibility still reports the old selection.
                 let dismisses = !backspaced && options.custom.autocomplete && quirks != .terminal &&
-                    (state.length != 0 || history.key_length != 0) && hasCompletion(true)
+                    (state.length != 0 || history.key_length != 0 || closed != nil) && hasCompletion(true)
                 // The app spends it on the suggestion, so the word must keep every letter.
                 handled = !dismisses && step(UInt32(SK_BACKSPACE), hasCompletion: hasCompletion, send: send)
                 backspaced = true
@@ -191,11 +196,26 @@ final class HookEngine {
         }
     }
 
+    private func reopen(before key: UInt32) {
+        guard let last = closed else { return }
+        if key == UInt32(SK_BACKSPACE), !spaceDeleted {
+            spaceDeleted = true
+            return
+        }
+        if spaceDeleted, key == UInt32(SK_BACKSPACE) || key == 32 ||
+            withUnsafePointer(to: last.word, { sk_continues($0, key, options.rules) }) == 1 {
+            (state, history) = last
+        }
+        closed = nil
+        spaceDeleted = false
+    }
+
     private func step(_ key: UInt32, hasCompletion: (Bool) -> Bool, send: ([Stroke]) -> Bool) -> Bool {
         backspaced = false
         let vietnamese = options.enabled
         let macros = options.custom.expand && (vietnamese || options.custom.expandEnglish)
         guard vietnamese || macros else { return false }
+        reopen(before: key)
         var plan = sk_host_plan()
         let ok = withUnsafePointer(to: state) { word in
             withUnsafePointer(to: history) { token in
@@ -206,6 +226,9 @@ final class HookEngine {
         guard ok == 1 else { reset(); return false }
         let action = plan.word.action
         let replacement = plan.lookup != 0 ? expansion() : nil
+        if key == 32, replacement == nil, action == UInt8(SK_COMMIT), state.length != 0, state.literal == 0 {
+            closed = (state, history)
+        }
         state = plan.word.next
         history = plan.macro
 

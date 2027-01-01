@@ -60,6 +60,7 @@ void HookBatch::pair(WORD vk, WORD unit) {
 void HookEngine::reset() {
     sk_init_options(&word,prefs.coreMethod(),prefs.modern);
     macro={};
+    closed={};
     armed=0;
     held=0;
 }
@@ -69,6 +70,9 @@ void HookEngine::focus(Preferences next, const std::wstring &exe, bool changedFo
     const WORD chord=armed;
     prefs=std::move(next);
     inlineSuggestions=selectsCompletion(exe);
+    // Excel completes a cell after a space too. Backspace may then take only the
+    // rest of the name it offered, and the space is still there.
+    resumes=prefs.resume && exe!=L"excel.exe";
     reset();
     if (!changedFocus) { held=down; armed=chord; }
 }
@@ -81,6 +85,7 @@ void HookEngine::mouse(WPARAM message) {
 
 bool HookEngine::plan(UINT vk, uint32_t scalar, const BYTE *keys, bool releasing) {
     if (!scalar || navigation(vk)) { reset(); return false; }
+    closed.reopen(scalar,prefs.flags(),word,macro);
     sk_host_plan out{};
     previewInput(word,macro,scalar,out,prefs.flags(),prefs.enabled,prefs.tracksMacros());
     const auto &edit=out.word.edit;
@@ -95,6 +100,7 @@ bool HookEngine::plan(UINT vk, uint32_t scalar, const BYTE *keys, bool releasing
         if (match!=prefs.entries->end()) body=&match->second;
     }
     const unsigned erase=body ? macro.prefix_length+word.length : edit.erase_count;
+    if (!body && resumes) closed.close(scalar,word,macro,out.word);
     word=out.word.next;
     macro=out.macro;
     if (!body && !needs_write(out.word)) return false;

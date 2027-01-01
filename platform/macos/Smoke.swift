@@ -506,6 +506,49 @@ struct Smoke {
         }
     }
 
+    private static func testReopenedWord() {
+        func gives(_ keys: String, _ shown: String, _ prefs: KeyboardPreferences = KeyboardPreferences()) {
+            let editor = Editor(prefs)
+            editor.type(keys)
+            precondition(editor.document == shown, "\(keys): \(editor.document)")
+        }
+        let back = "\u{8}"
+        for spelling in [true, false] {
+            var prefs = KeyboardPreferences()
+            prefs.custom.spelling = spelling
+            gives("vao \(back)f", "vào", prefs)
+            gives("tie \(back)engs cuar", "tiếng của", prefs)
+            gives("vao \(back)\(back)of", "vào", prefs)
+            gives("vao \(back) \(back)f", "vào", prefs)
+            gives("vao \(back)cuar", "vaocủa", prefs)
+            gives("hello \(back)s", "hellos", prefs)
+            gives("vao  \(back)\(back)f vao, \(back)f", "vaof vao,f", prefs)
+            prefs.custom.expand = true
+            prefs.custom.macros = ["vas": "ok", "s": "no"]
+            gives("va \(back)s s ", "ok no ", prefs)
+        }
+        gives("vao \(back)2", "vào", KeyboardPreferences(method: UInt8(SK_VNI)))
+
+        for event: HookEngine.Input in [.click, .focus, .down(code: 123, flags: 0, scalar: nil)] {
+            for keys in [["vao \(back)", "f"], ["vao ", "\(back)f"]] {
+                let editor = Editor()
+                editor.type(keys[0])
+                editor.send(event)
+                editor.type(keys[1])
+                precondition(editor.document == "vaof", editor.document)
+            }
+        }
+
+        // The first Backspace takes the suggestion, and the space is still there.
+        for (keys, shown) in [("sown", "nguyễn sơn"), ("\(back)r", "nguyển")] {
+            let editor = Editor()
+            editor.type("nguyeenx ")
+            editor.selection = "Văn A"
+            editor.type("\(back)" + keys)
+            precondition(editor.document == shown, editor.document)
+        }
+    }
+
     private static func testFocus() {
         for role in ["AXTextField", "AXTextArea", "AXComboBox", "AXSearchField"] {
             precondition(AppQuirks.isTextInput(role))
@@ -1050,6 +1093,7 @@ struct Smoke {
         testTyping()
         testQuirks()
         testCompletionBackspace()
+        testReopenedWord()
         testFocus()
         testResets()
         testShortcuts()

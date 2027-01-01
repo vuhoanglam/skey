@@ -51,6 +51,25 @@ static void shows(const editor *e, const char *text)
     for (unsigned i = 0; i < e->used; ++i) CHECK(e->screen[i] == (uint8_t)text[i]);
 }
 
+/* A space ended the word and was deleted. */
+static void continues(void)
+{
+    static const struct { const char *word, *yes, *no; } words[] = {
+        {"vao", "fsrxjFS", "cntez12., "}, {"tie", "nmpuesf", "gklo1"}, {"vaof", "sz", "fc"},
+        {"hello", "", "sfea"}, {"file", "", "sr"}, {"Nguyeenx", "s", "ThVAx"}, {"tooo", "nc", "l"}, {"", "", "as"},
+    };
+    for (unsigned mode = 0; mode < 2; ++mode) {
+        const uint8_t flags = mode ? FREE : 0;
+        for (unsigned i = 0; i < sizeof words / sizeof *words; ++i) {
+            const editor e = typed(words[i].word, flags, 0);
+            for (const char *k = words[i].yes; *k; ++k) CHECK(sk_continues(&e.state, (uint8_t)*k, flags) == 1);
+            for (const char *k = words[i].no; *k; ++k) CHECK(sk_continues(&e.state, (uint8_t)*k, flags) == 0);
+            CHECK(!sk_continues(&e.state, SK_BACKSPACE, flags) && !sk_continues(&e.state, SK_ESCAPE, flags));
+        }
+    }
+    CHECK(!sk_continues(NULL, 's', 0));
+}
+
 /* Without restoration a tone key after a plain oo that has no c or ng yet is a
  * letter. replay_rules compares every step with the older reading. */
 static void tone_letters(void)
@@ -121,6 +140,7 @@ int main(void)
 {
     rejected();
     tone_letters();
+    continues();
     unsigned seen[3] = {0};
     const char keys[] = "aowwWWFJwzeeioufjsrdxzsfnmthpcao0123456789\b\033 ,";
     uint32_t seed = 124;

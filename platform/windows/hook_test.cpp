@@ -2,6 +2,7 @@
 #include "hook.hpp"
 #include <cstdio>
 #include <cstdlib>
+#include <functional>
 
 using namespace sk_win;
 #define CHECK(expr) do { if (!(expr)) { std::fprintf(stderr,"%d: %s\n",__LINE__,#expr); std::abort(); } } while (0)
@@ -205,6 +206,8 @@ int main(int argc,char **argv) {
         e.prefs.macros=false;
         k.type("as");
         CHECK(e.hasPending());
+        k.type(" ");
+        CHECK(e.hasPending()); // a click still has to be seen before a Backspace
         k.type(" ");
         CHECK(!e.hasPending());
         e.prefs.macros=true;
@@ -445,5 +448,58 @@ int main(int argc,char **argv) {
         e.reset();
         k.type("tieengs");
         CHECK(k.text==L"tiếng");
+    } else if (test=="reopen") {
+        // What the same keys give after a space that Backspace took away.
+        auto gives=[&](const char *typed,const wchar_t *shown) {
+            e.reset();
+            k.text.clear();
+            k.type(typed);
+            if (k.text!=shown) std::fprintf(stderr,"%s: %ls\n",typed,k.text.c_str());
+            CHECK(k.text==shown);
+        };
+        for (bool spelling:{true,false}) {
+            e.prefs.spelling=spelling;
+            e.prefs.entries=std::make_shared<Macros>();
+            gives("vao \bf",L"vào");
+            gives("tie \bengs cuar",L"tiếng của");
+            gives("vao \b\bof",L"vào");
+            gives("vaof \b\b\b\b\bx",L"x");
+            gives("vao \b \bf",L"vào");
+            // A key that cannot go on with the word starts the next one.
+            gives("vao \bcuar",L"vaocủa");
+            gives("hello \bs file \bs",L"hellos files");
+            gives("vao f vao, \bf",L"vao f vao,f");
+            gives("vao  \b\bf",L"vaof");
+            // The macro is vas, not the s typed after the space.
+            e.prefs.entries=std::make_shared<Macros>(Macros{{L"vas",L"ok"},{L"s",L"no"}});
+            gives("va \bs s ",L"ok no ");
+        }
+        e.prefs.spelling=true;
+        gives("bafc \bf",L"bafcf");
+        gives("toool \bf",L"toolf");
+        e.prefs.method=SK_VNI;
+        gives("vao \b2 tie \b6ng1",L"vào tiếng");
+        e.prefs.method=SK_TELEX;
+        const std::function<void()> moves[]={[&]{ e.mouse(WM_LBUTTONDOWN); },[&]{ k.send(VK_LEFT); },
+            [&]{ e.focus(e.prefs,L"editor.exe"); },[&]{ k.send('A',LLKHF_INJECTED,1); }};
+        for (const auto &move:moves) for (bool late:{true,false}) {
+            e.reset();
+            k.text.clear();
+            k.type(late?"vao \b":"vao ");
+            CHECK(e.hasPending());
+            move();
+            CHECK(!e.hasPending());
+            k.type(late?"f":"\bf");
+            CHECK(k.text==L"vaof");
+        }
+        // Backspace took the offered name here. The space is still in the cell.
+        e.focus(e.prefs,L"excel.exe");
+        gives("nguyeenx ",L"nguyễn ");
+        CHECK(!k.send(VK_BACK) && !k.send(VK_BACK,LLKHF_UP));
+        k.type("sown");
+        CHECK(k.text==L"nguyễn sơn");
+        e.prefs.resume=false;
+        e.focus(e.prefs,L"editor.exe");
+        gives("vao \bf",L"vaof");
     } else CHECK(false);
 }

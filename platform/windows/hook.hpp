@@ -18,7 +18,7 @@ struct HookEngine {
     HookBatch batch;
     bool toggled=false;
     HookEngine() { trigger.reserve(SK_CAPACITY); }
-    bool hasPending() const { return word.length || macro.prefix_length; }
+    bool hasPending() const { return word.length || macro.prefix_length || closed.word.length; }
     void reset();
     void focus(Preferences next, const std::wstring &exe, bool changedFocus=true);
     void mouse(WPARAM message);
@@ -27,10 +27,12 @@ struct HookEngine {
 private:
     sk_state word{};
     sk_macro macro{};
+    ClosedWord closed;
     std::wstring trigger;
     WORD armed=0;
     DWORD held=0;
     bool inlineSuggestions=false;
+    bool resumes=false;
     bool plan(UINT vk, uint32_t scalar, const BYTE *keys, bool releasing=false);
 };
 

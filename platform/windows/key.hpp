@@ -69,6 +69,28 @@ bool verifiedTarget(const Reader &reader, const sk_state &old, uint32_t key,
     return reader.empty || reader.suggestion();
 }
 
+// The word a space ended. Deleting that space gives it back, without reading
+// the field: the hook cannot, and the preview compares the text by itself.
+struct ClosedWord {
+    sk_state word{};
+    sk_macro macro{};
+    bool spaceDeleted=false;
+    void close(uint32_t key, const sk_state &state, const sk_macro &history, const sk_transition &plan) {
+        if (key==' ' && plan.action==SK_COMMIT && state.length && !state.literal)
+            *this={state,history,false};
+    }
+    // Before each key. Adopts the word when the key goes on with it.
+    void reopen(uint32_t key, uint8_t rules, sk_state &state, sk_macro &history) {
+        if (!word.length) return;
+        if (key==SK_BACKSPACE && !spaceDeleted) { spaceDeleted=true; return; }
+        if (spaceDeleted && (key==SK_BACKSPACE || key==' ' || sk_continues(&word,key,rules))) {
+            state=word;
+            history=macro;
+        }
+        *this={};
+    }
+};
+
 // Only reopen when the new key actually edits the previous text. Mere
 // appends, repeated-key cancellation and invalid syllables stay untouched.
 // The TSF adapter independently checks both the anchored caret and text.
