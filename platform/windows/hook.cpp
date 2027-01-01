@@ -7,14 +7,19 @@ namespace {
 inline constexpr WORD altMaskVk=0xE8;
 
 // ForegroundApp supplies a lowercase basename. Classify once per focus change.
-bool selectsCompletion(const std::wstring &exe) {
+// Cells, paths and searches are often completed right after a space. Backspace may
+// then take only the suggestion, so the word before the space has to stay closed.
+enum class Completion { None, Word, Phrase };
+Completion completion(const std::wstring &exe) {
+    for (const auto *name:{L"excel.exe",L"explorer.exe",L"searchhost.exe",L"searchapp.exe",
+            L"shellexperiencehost.exe",L"startmenuexperiencehost.exe"})
+        if (exe==name) return Completion::Phrase;
     for (const auto *name:{L"chrome.exe",L"msedge.exe",L"brave.exe",L"firefox.exe",
             L"opera.exe",L"vivaldi.exe",L"arc.exe",L"zen.exe",L"coccoc.exe",L"waterfox.exe",
-            L"floorp.exe",L"thorium.exe",L"browser.exe",L"excel.exe",L"winword.exe",
-            L"powerpnt.exe",L"outlook.exe",L"explorer.exe",L"searchhost.exe",L"searchapp.exe",
-            L"shellexperiencehost.exe",L"startmenuexperiencehost.exe"})
-        if (exe==name) return true;
-    return false;
+            L"floorp.exe",L"thorium.exe",L"browser.exe",L"winword.exe",
+            L"powerpnt.exe",L"outlook.exe"})
+        if (exe==name) return Completion::Word;
+    return Completion::None;
 }
 
 bool imeOpen(HWND ime) {
@@ -69,10 +74,9 @@ void HookEngine::focus(Preferences next, const std::wstring &exe, bool changedFo
     const DWORD down=held;
     const WORD chord=armed;
     prefs=std::move(next);
-    inlineSuggestions=selectsCompletion(exe);
-    // Excel completes a cell after a space too. Backspace may then take only the
-    // rest of the name it offered, and the space is still there.
-    resumes=prefs.resume && exe!=L"excel.exe";
+    const auto offers=completion(exe);
+    inlineSuggestions=offers!=Completion::None;
+    resumes=prefs.resume && offers!=Completion::Phrase;
     reset();
     if (!changedFocus) { held=down; armed=chord; }
 }

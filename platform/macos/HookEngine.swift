@@ -164,10 +164,13 @@ final class HookEngine {
                 reset()
                 return false
             } else if code == 51 {
+                // Backspace may take only a suggestion and leave the space, even where
+                // the selection cannot be read. The word then stays closed.
+                if closed != nil, !spaceDeleted, quirks != .terminal, hasCompletion(false) { closed = nil }
                 // Suggestions follow typing, so a repeated Backspace cannot meet one,
                 // even while Accessibility still reports the old selection.
                 let dismisses = !backspaced && options.custom.autocomplete && quirks != .terminal &&
-                    (state.length != 0 || history.key_length != 0 || closed != nil) && hasCompletion(true)
+                    (state.length != 0 || history.key_length != 0) && hasCompletion(true)
                 // The app spends it on the suggestion, so the word must keep every letter.
                 handled = !dismisses && step(UInt32(SK_BACKSPACE), hasCompletion: hasCompletion, send: send)
                 backspaced = true

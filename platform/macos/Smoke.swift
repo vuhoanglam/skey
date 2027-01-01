@@ -540,13 +540,25 @@ struct Smoke {
         }
 
         // The first Backspace takes the suggestion, and the space is still there.
-        for (keys, shown) in [("sown", "nguyễn sơn"), ("\(back)r", "nguyển")] {
-            let editor = Editor()
+        var plain = KeyboardPreferences()
+        plain.custom.autocomplete = false
+        for (prefs, app, role, readable): (KeyboardPreferences, String, String?, Bool) in [
+            (KeyboardPreferences(), "", nil, true), (plain, "", nil, true),
+            (KeyboardPreferences(), "com.google.Chrome", "AXAddressBar", false),
+            (plain, "com.apple.Spotlight", nil, false)] {
+            let editor = Editor(prefs, app: app)
+            editor.role = role
+            editor.selectionReadable = readable
             editor.type("nguyeenx ")
             editor.selection = "Văn A"
-            editor.type("\(back)" + keys)
-            precondition(editor.document == shown, editor.document)
+            editor.type("\(back)sown")
+            precondition(editor.document == "nguyễn sơn", editor.document)
         }
+        let page = Editor(app: "com.google.Chrome")
+        page.role = "AXTextArea"
+        page.selectionReadable = false
+        page.type("vao \(back)f")
+        precondition(page.document == "vào", page.document)
     }
 
     private static func testFocus() {

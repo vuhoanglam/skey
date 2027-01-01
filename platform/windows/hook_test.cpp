@@ -493,11 +493,15 @@ int main(int argc,char **argv) {
             CHECK(k.text==L"vaof");
         }
         // Backspace took the offered name here. The space is still in the cell.
-        e.focus(e.prefs,L"excel.exe");
-        gives("nguyeenx ",L"nguyễn ");
-        CHECK(!k.send(VK_BACK) && !k.send(VK_BACK,LLKHF_UP));
-        k.type("sown");
-        CHECK(k.text==L"nguyễn sơn");
+        for (auto exe:{L"excel.exe",L"explorer.exe",L"searchhost.exe"}) {
+            e.focus(e.prefs,exe);
+            gives("nguyeenx ",L"nguyễn ");
+            CHECK(!k.send(VK_BACK) && !k.send(VK_BACK,LLKHF_UP));
+            k.type("sown");
+            CHECK(k.text==L"nguyễn sơn");
+        }
+        e.focus(e.prefs,L"chrome.exe");
+        gives("vao \bf",L"vào");
         e.prefs.resume=false;
         e.focus(e.prefs,L"editor.exe");
         gives("vao \bf",L"vaof");
