@@ -47,9 +47,9 @@ final class HookEngine {
 
     private var state = sk_state()
     private var history = sk_macro()
-    /// The word a space ended. Deleting that space gives it back.
-    private var closed: (word: sk_state, macro: sk_macro)?
-    private var spaceDeleted = false
+    /// The words behind the caret, oldest first, and the spaces after each.
+    /// Deleting back to a word gives it back.
+    private var closed: [(word: sk_state, macro: sk_macro, spaces: Int)] = []
     private var gesture = ModifierGesture()
     private var consumed = Set<UInt16>()
     private var backspaced = false
@@ -103,8 +103,7 @@ final class HookEngine {
 
     private func reset() {
         history = sk_macro()
-        closed = nil
-        spaceDeleted = false
+        closed.removeAll(keepingCapacity: true)
         backspaced = false
         // An unrelated shortcut can leave two modifiers held as it unwinds.
         // Keep cancelling until all flags are up.
@@ -164,9 +163,9 @@ final class HookEngine {
                 reset()
                 return false
             } else if code == 51 {
-                // Backspace may take only a suggestion and leave the space, even where
-                // the selection cannot be read. The word then stays closed.
-                if closed != nil, !spaceDeleted, quirks != .terminal, hasCompletion(false) { closed = nil }
+                // The first Backspace may take only a suggestion, even where the selection
+                // cannot be read. Never count back to an earlier word from there.
+                if !backspaced, !closed.isEmpty, quirks != .terminal, hasCompletion(false) { closed.removeAll() }
                 // Suggestions follow typing, so a repeated Backspace cannot meet one,
                 // even while Accessibility still reports the old selection.
                 let dismisses = !backspaced && options.custom.autocomplete && quirks != .terminal &&
@@ -199,18 +198,44 @@ final class HookEngine {
         }
     }
 
+    /// Adopt the last word when the caret is right behind it and the key goes on with it.
     private func reopen(before key: UInt32) {
-        guard let last = closed else { return }
-        if key == UInt32(SK_BACKSPACE), !spaceDeleted {
-            spaceDeleted = true
+        guard state.length == 0, key != 32, let last = closed.last else { return }
+        if last.spaces > 0 {
+            if key == UInt32(SK_BACKSPACE) { closed[closed.count - 1].spaces -= 1 }
+        } else if key == UInt32(SK_BACKSPACE), last.word.literal != 0 {
+            // A committed literal deletes as displayed. Replaying task would give tá.
+            if last.word.length == 1 { closed.removeLast() }
+            else { closed[closed.count - 1].word.length -= 1 }
+        } else if key == UInt32(SK_BACKSPACE) ||
+                    withUnsafePointer(to: last.word, { sk_continues($0, key, options.rules) }) == 1 {
+            (state, history) = (last.word, last.macro)
+            closed.removeLast()
+        } else {
+            closed.removeAll(keepingCapacity: true)
+        }
+    }
+
+    /// Record what the key left behind the caret, while state is still the word it met.
+    private func follow(_ key: UInt32, _ plan: sk_transition) {
+        if key == UInt32(SK_BACKSPACE) { return }
+        if key != 32 {
+            if plan.next.length == 0 { closed.removeAll(keepingCapacity: true) }
             return
         }
-        if spaceDeleted, key == UInt32(SK_BACKSPACE) || key == 32 ||
-            withUnsafePointer(to: last.word, { sk_continues($0, key, options.rules) }) == 1 {
-            (state, history) = last
+        if state.length == 0 {
+            if !closed.isEmpty { closed[closed.count - 1].spaces += 1 }
+            return
         }
-        closed = nil
-        spaceDeleted = false
+        // A literal only counts the distance to an earlier word; it never reopens.
+        var word = state
+        if plan.action == UInt8(SK_EDIT_COMMIT) {
+            word.length = word.length - plan.edit.erase_count + plan.edit.insert_count
+            word.literal = UInt8(SK_PLAIN)
+        }
+        if closed.isEmpty && word.literal != 0 { return }
+        if closed.count == 8 { closed.removeFirst() }
+        closed.append((word, history, 1))
     }
 
     private func step(_ key: UInt32, hasCompletion: (Bool) -> Bool, send: ([Stroke]) -> Bool) -> Bool {
@@ -229,9 +254,7 @@ final class HookEngine {
         guard ok == 1 else { reset(); return false }
         let action = plan.word.action
         let replacement = plan.lookup != 0 ? expansion() : nil
-        if key == 32, replacement == nil, action == UInt8(SK_COMMIT), state.length != 0, state.literal == 0 {
-            closed = (state, history)
-        }
+        if replacement != nil { closed.removeAll(keepingCapacity: true) } else { follow(key, plan.word) }
         state = plan.word.next
         history = plan.macro
 

@@ -298,7 +298,7 @@ struct App {
     }
     sk_state state{};
     sk_macro macro{};
-    ClosedWord closed;
+    ClosedWords closed;
     HWND active = nullptr;
     DWORD anchor = 0;
     std::wstring hint;
@@ -320,7 +320,7 @@ struct App {
         sk_init_options(&state,prefs.coreMethod(),prefs.modern);
         active = nullptr;
         macro = {};
-        closed = {};
+        closed.clear();
         anchor = 0;
     }
     void theme() {
@@ -685,7 +685,7 @@ struct App {
         SendMessageW(edit,EM_GETSEL,reinterpret_cast<WPARAM>(&start),reinterpret_cast<LPARAM>(&end));
         const auto text=value(edit);
         const auto fresh=!state.length;
-        closed.reopen(key,prefs.flags(),state,macro);
+        closed.reopen(key,prefs.flags(),false,state,macro);
         if (fresh && state.length) { active=edit; anchor=start; }
         const unsigned owned=state.length+macro.prefix_length;
         bool match=active==edit && start==end && start==anchor && start>=owned && start<=text.size();
@@ -731,7 +731,8 @@ struct App {
             RECT line{px(inset),px(126),px(width-16),px(166)};
             InvalidateRect(win,&line,FALSE);
         }
-        if (match && prefs.resume) closed.close(key,state,macro,plan);
+        if (!prefs.resume || (state.length && !match)) closed.clear();
+        else closed.follow(key,state,macro,plan);
         macro=out.macro;
         state=plan.next;
         active=edit;
@@ -1949,8 +1950,8 @@ bool App::checkWindow() {
     if (page!=PreviewPage) return false;
     sendKeys(Sample,L"Hoaf ");
     if (value(child[Sample])!=L"Hòa ") return false;
-    sendKeys(Sample,L"vao \bf tie \bengs");
-    if (value(child[Sample])!=L"Hòa vào tiếng") return false;
+    sendKeys(Sample,L"vao \bf tie  \b\bengs xin chao\b\b\b\b\bf");
+    if (value(child[Sample])!=L"Hòa vào tiếng xìn") return false;
     press(Clear);
     press(MainPage);
     press(Modern);

@@ -65,7 +65,7 @@ void HookBatch::pair(WORD vk, WORD unit) {
 void HookEngine::reset() {
     sk_init_options(&word,prefs.coreMethod(),prefs.modern);
     macro={};
-    closed={};
+    closed.clear();
     armed=0;
     held=0;
 }
@@ -89,7 +89,7 @@ void HookEngine::mouse(WPARAM message) {
 
 bool HookEngine::plan(UINT vk, uint32_t scalar, const BYTE *keys, bool releasing) {
     if (!scalar || navigation(vk)) { reset(); return false; }
-    closed.reopen(scalar,prefs.flags(),word,macro);
+    closed.reopen(scalar,prefs.flags(),inlineSuggestions,word,macro);
     sk_host_plan out{};
     previewInput(word,macro,scalar,out,prefs.flags(),prefs.enabled,prefs.tracksMacros());
     const auto &edit=out.word.edit;
@@ -104,7 +104,8 @@ bool HookEngine::plan(UINT vk, uint32_t scalar, const BYTE *keys, bool releasing
         if (match!=prefs.entries->end()) body=&match->second;
     }
     const unsigned erase=body ? macro.prefix_length+word.length : edit.erase_count;
-    if (!body && resumes) closed.close(scalar,word,macro,out.word);
+    if (body) closed.clear();
+    else if (resumes) closed.follow(scalar,word,macro,out.word);
     word=out.word.next;
     macro=out.macro;
     if (!body && !needs_write(out.word)) return false;

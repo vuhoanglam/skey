@@ -522,12 +522,33 @@ struct Smoke {
             gives("vao \(back) \(back)f", "vào", prefs)
             gives("vao \(back)cuar", "vaocủa", prefs)
             gives("hello \(back)s", "hellos", prefs)
-            gives("vao  \(back)\(back)f vao, \(back)f", "vaof vao,f", prefs)
+            gives("vao  \(back)\(back)f vao, \(back)f", "vào vao,f", prefs)
+            gives("vao  \(back)f", "vao f", prefs)
+            let four = String(repeating: back, count: 4)
+            gives("xin chao \(back)\(four)\(back)f", "xìn", prefs)
+            gives("xin chao\(four)banj", "xin bạn", prefs)
+            gives("xin, chao\(four)\(back)\(back)f", "xinf", prefs)
+            gives("vao, \(back)\(back)f", "vaof", prefs)
+            if spelling {
+                gives("xin task \(back)\(back)", "xin tas", prefs)
+                for word in ["task", "bafc"] {
+                    gives("xin \(word) \(back)\(four)\(back)f", "xìn", prefs)
+                }
+            }
             prefs.custom.expand = true
             prefs.custom.macros = ["vas": "ok", "s": "no"]
             gives("va \(back)s s ", "ok no ", prefs)
+            gives("va chao\(four)\(back)s ", "ok ", prefs)
+            gives("xin vas \(four)f", "xinf", prefs)
+            gives("xin chao\(four) \(back)\(back)f", "xìn", prefs)
         }
         gives("vao \(back)2", "vào", KeyboardPreferences(method: UInt8(SK_VNI)))
+        // A client substituting ". " leaves two characters to delete.
+        let sentence = Editor()
+        sentence.type("vao  ")
+        sentence.document = "vao. "
+        sentence.type("\(back)\(back)f")
+        precondition(sentence.document == "vào", sentence.document)
 
         for event: HookEngine.Input in [.click, .focus, .down(code: 123, flags: 0, scalar: nil)] {
             for keys in [["vao \(back)", "f"], ["vao ", "\(back)f"]] {
@@ -554,6 +575,14 @@ struct Smoke {
             editor.type("\(back)sown")
             precondition(editor.document == "nguyễn sơn", editor.document)
         }
+        // It took the suggestion after a word too, so the caret is not behind xin.
+        let search = Editor(app: "com.google.Chrome")
+        search.role = "AXAddressBar"
+        search.selectionReadable = false
+        search.type("xin chao")
+        search.selection = " viet nam"
+        search.type(String(repeating: back, count: 5) + "hays")
+        precondition(search.document == "xin háy", search.document)
         let page = Editor(app: "com.google.Chrome")
         page.role = "AXTextArea"
         page.selectionReadable = false

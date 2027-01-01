@@ -2,6 +2,7 @@
 #include "skey.h"
 #include <string>
 #include <algorithm>
+#include <iterator>
 
 namespace sk_win {
 // TSF preview, the companion and the low-level hook share one policy.
@@ -69,28 +70,6 @@ bool verifiedTarget(const Reader &reader, const sk_state &old, uint32_t key,
     return reader.empty || reader.suggestion();
 }
 
-// The word a space ended. Deleting that space gives it back, without reading
-// the field: the hook cannot, and the preview compares the text by itself.
-struct ClosedWord {
-    sk_state word{};
-    sk_macro macro{};
-    bool spaceDeleted=false;
-    void close(uint32_t key, const sk_state &state, const sk_macro &history, const sk_transition &plan) {
-        if (key==' ' && plan.action==SK_COMMIT && state.length && !state.literal)
-            *this={state,history,false};
-    }
-    // Before each key. Adopts the word when the key goes on with it.
-    void reopen(uint32_t key, uint8_t rules, sk_state &state, sk_macro &history) {
-        if (!word.length) return;
-        if (key==SK_BACKSPACE && !spaceDeleted) { spaceDeleted=true; return; }
-        if (spaceDeleted && (key==SK_BACKSPACE || key==' ' || sk_continues(&word,key,rules))) {
-            state=word;
-            history=macro;
-        }
-        *this={};
-    }
-};
-
 // Only reopen when the new key actually edits the previous text. Mere
 // appends, repeated-key cancellation and invalid syllables stay untouched.
 // The TSF adapter independently checks both the anchored caret and text.
@@ -100,4 +79,79 @@ inline bool revisesWord(const sk_state &word, uint32_t key, uint8_t rules,
            preview(word, key, out, rules) && out.action == SK_EDIT &&
            !out.next.literal && out.edit.erase_count != 0;
 }
+
+// The words behind the caret, oldest first, and the spaces after each. Deleting
+// back to a word gives it back, without reading the field: the hook cannot, and
+// the preview compares the text by itself.
+class ClosedWords {
+    struct Entry { sk_state word; sk_macro macro; unsigned spaces; };
+    Entry entries[8];
+    unsigned count=0;
+    bool crossed=false; // Backspace has just erased a whole word
+public:
+    bool any() const { return count!=0; }
+    void clear() { count=0; crossed=false; }
+    // Before each key. Adopts the last word when the caret is right behind it and
+    // the key goes on with it. Where a suggestion can take the first Backspace, the
+    // caret may still be one place further on, so only a mark returns to a word
+    // behind an erased one. A letter starts the next word there.
+    void reopen(uint32_t key, uint8_t rules, bool suggestions, sk_state &state, sk_macro &history) {
+        if (!count || state.length || key==' ') return;
+        auto &last=entries[count-1];
+        if (last.spaces) {
+            if (key==SK_BACKSPACE) --last.spaces;
+            return;
+        }
+        // Committed literal text deletes one displayed letter at a time.
+        // Replaying its raw keys would, for example, turn task into tá.
+        if (key==SK_BACKSPACE && last.word.literal) {
+            --last.word.length;
+            if (!last.word.length) { --count; crossed=true; }
+            return;
+        }
+        if (key!=SK_BACKSPACE) {
+            if (!sk_continues(&last.word,key,rules)) return clear();
+            // An appended consonant can also move a tone (hòa + n).
+            if (crossed && suggestions) {
+                sk_transition mark;
+                if (!revisesWord(last.word,key,rules,mark) || mark.next.length!=last.word.length)
+                    return clear();
+            }
+        }
+        state=last.word;
+        history=last.macro;
+        --count;
+    }
+    // After each key that left the text as plan says, with the word it met.
+    void follow(uint32_t key, const sk_state &state, const sk_macro &history, const sk_transition &plan) {
+        if (key==SK_BACKSPACE) {
+            crossed=crossed || (state.length && !plan.next.length);
+            return;
+        }
+        if (key!=' ') {
+            crossed=false;
+            if (!plan.next.length) clear();
+            return;
+        }
+        if (!state.length) {
+            if (count) ++entries[count-1].spaces;
+            return;
+        }
+        // Only keep a literal word when there is an earlier word to reach.
+        if (!count && (state.literal || plan.action==SK_EDIT_COMMIT)) return;
+        if (count==std::size(entries)) {
+            std::move(entries+1,entries+count,entries);
+            --count;
+        }
+        auto &last=entries[count++];
+        last={state,history,1};
+        if (plan.action==SK_EDIT_COMMIT) {
+            auto &word=last.word;
+            word.length-=plan.edit.erase_count;
+            std::copy_n(plan.edit.insert,plan.edit.insert_count,word.text+word.length);
+            word.length+=plan.edit.insert_count;
+            word.literal=SK_PLAIN;
+        }
+    }
+};
 }

@@ -110,7 +110,10 @@ struct Keyboard {
             UINT vk=*s>='a' && *s<='z'?*s-32:*s;
             if (!send(vk)) {
                 if (vk>=32) { selection.clear(); text+=*s; }
-                else if (vk==VK_BACK && !text.empty()) text.pop_back();
+                else if (vk==VK_BACK) {
+                    if (!selection.empty()) selection.clear();
+                    else if (!text.empty()) text.pop_back();
+                }
             } else {
                 applyBatch(vk,static_cast<wchar_t>(*s));
             }
@@ -209,6 +212,8 @@ int main(int argc,char **argv) {
         k.type(" ");
         CHECK(e.hasPending()); // a click still has to be seen before a Backspace
         k.type(" ");
+        CHECK(e.hasPending());
+        k.type("1");
         CHECK(!e.hasPending());
         e.prefs.macros=true;
         k.type("a");
@@ -224,7 +229,7 @@ int main(int argc,char **argv) {
         k.type("a");
         e.focus(e.prefs,L"editor.exe");
         CHECK(!e.hasPending());
-        k.type("a");
+        k.type("vao  a");
         k.keys[VK_CONTROL]=k.keys[VK_SHIFT]=0x80;
         CHECK(k.send(VK_SPACE) && !e.prefs.enabled && !e.hasPending());
         k.send(VK_SPACE,LLKHF_UP);
@@ -469,16 +474,39 @@ int main(int argc,char **argv) {
             gives("vao \bcuar",L"vaocủa");
             gives("hello \bs file \bs",L"hellos files");
             gives("vao f vao, \bf",L"vao f vao,f");
-            gives("vao  \b\bf",L"vaof");
+            gives("vao  \b\bf",L"vào");
+            gives("vao  \bf",L"vao f");
+            gives("xin chao\b\b\b\b\bf",L"xìn");
+            gives("xin chao   \b\b\b\b\b\b\b\bf",L"xìn");
+            gives("xin chao\b\b\b\bbanj \b\b\b\b\bf",L"xìn");
+            gives("xin chao \b\b\b\b\b\b\b\bin \bf",L"xìn");
+            gives("xin, chao\b\b\b\b\b\bf",L"xinf");
+            gives("vao, \b\bf",L"vaof");
+            // Eight closed words plus the active word. Closing the ninth evicts a.
+            const auto eight="a b c d e g h i k"+std::string(16,'\b')+"s";
+            const auto nine="a b c d e g h i k "+std::string(17,'\b')+"s";
+            gives(eight.c_str(),L"á");
+            gives(nine.c_str(),L"as");
             // The macro is vas, not the s typed after the space.
             e.prefs.entries=std::make_shared<Macros>(Macros{{L"vas",L"ok"},{L"s",L"no"}});
             gives("va \bs s ",L"ok no ");
+            gives("va chao\b\b\b\b\bs ",L"ok ");
+            gives("xin vas \b\b\b\bf",L"xinf");
+            // Backspace blocked the current trigger. It did not erase the earlier word.
+            gives("xin chao\b\b\b\b \b\bf",L"xìn");
         }
         e.prefs.spelling=true;
+        // A committed English word deletes as displayed, even if a prefix composes.
+        gives("xin task \b\b",L"xin tas");
+        gives("xin task \b\b\b\b\b\bf",L"xìn");
+        gives("xin bafc \b\b\b\b\b\bf",L"xìn");
         gives("bafc \bf",L"bafcf");
         gives("toool \bf",L"toolf");
+        const auto overflow="xin "+std::string(33,'b')+" "+std::string(35,'\b')+"f";
+        gives(overflow.c_str(),L"xinf");
         e.prefs.method=SK_VNI;
         gives("vao \b2 tie \b6ng1",L"vào tiếng");
+        gives("xin chao\b\b\b\b\b2",L"xìn");
         e.prefs.method=SK_TELEX;
         const std::function<void()> moves[]={[&]{ e.mouse(WM_LBUTTONDOWN); },[&]{ k.send(VK_LEFT); },
             [&]{ e.focus(e.prefs,L"editor.exe"); },[&]{ k.send('A',LLKHF_INJECTED,1); }};
@@ -495,13 +523,32 @@ int main(int argc,char **argv) {
         // Backspace took the offered name here. The space is still in the cell.
         for (auto exe:{L"excel.exe",L"explorer.exe",L"searchhost.exe"}) {
             e.focus(e.prefs,exe);
+            gives("vao  \b\bf xin chao\b\b\b\b\bf",L"vaof xinf");
             gives("nguyeenx ",L"nguyễn ");
             CHECK(!k.send(VK_BACK) && !k.send(VK_BACK,LLKHF_UP));
             k.type("sown");
             CHECK(k.text==L"nguyễn sơn");
         }
         e.focus(e.prefs,L"chrome.exe");
+        e.prefs.autocomplete=true;
         gives("vao \bf",L"vào");
+        gives("xin chao\b\b\b\b\bf",L"xìn");
+        // The first Backspace took the rest of a search. The caret is behind the space.
+        for (bool spelling:{true,false}) {
+            e.prefs.spelling=spelling;
+            for (auto next:{"hays"," \bhays"}) {
+                gives("xin chao",L"xin chao");
+                k.selection=L" viet nam";
+                k.type("\b\b\b\b\b");
+                k.type(next);
+                CHECK(k.text==L"xin háy");
+            }
+            // Adding n would move the tone in hòa. It still begins a new word.
+            gives("hoaf chao",L"hòa chao");
+            k.selection=L" ban";
+            k.type("\b\b\b\b\bnay");
+            CHECK(k.text==L"hòa nay");
+        }
         e.prefs.resume=false;
         e.focus(e.prefs,L"editor.exe");
         gives("vao \bf",L"vaof");
