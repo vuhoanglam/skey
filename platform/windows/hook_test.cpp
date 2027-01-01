@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <functional>
+#include <vector>
 
 using namespace sk_win;
 #define CHECK(expr) do { if (!(expr)) { std::fprintf(stderr,"%d: %s\n",__LINE__,#expr); std::abort(); } } while (0)
@@ -129,6 +130,40 @@ static LRESULT CALLBACK imeProc(HWND wnd,UINT msg,WPARAM w,LPARAM l) {
     }
     return DefWindowProcW(wnd,msg,w,l);
 }
+
+// The windows Chrome 159 names in focus events, and what the hook does about them.
+struct Browser {
+    Keyboard &k;
+    HWND page, bar; // the address bar, the find bar and a new tab are reported from `bar`
+    explicit Browser(Keyboard &keyboard) : k(keyboard), page(open(L"Chrome_RenderWidgetHostHWND")),
+                                           bar(open(L"Chrome_WidgetWin_1")) {
+        k.engine.prefs.macros=false;
+    }
+    static HWND open(const wchar_t *kind) {
+        WNDCLASSW wc{};
+        wc.lpfnWndProc=DefWindowProcW;
+        wc.hInstance=GetModuleHandleW(nullptr);
+        wc.lpszClassName=kind;
+        CHECK(RegisterClassW(&wc));
+        const HWND wnd=CreateWindowW(kind,L"",0,0,0,0,0,HWND_MESSAGE,nullptr,wc.hInstance,nullptr);
+        CHECK(wnd);
+        return wnd;
+    }
+    void report(HWND wnd) {
+        if (k.engine.focused(wnd)) k.engine.focus(k.engine.prefs,L"chrome.exe");
+    }
+    void fresh(uint8_t method,HWND wnd) {
+        k.engine.prefs.method=method;
+        report(nullptr);
+        report(bar);
+        report(wnd);
+        k.text.clear();
+    }
+    void gives(const wchar_t *shown) {
+        if (k.text!=shown) std::fprintf(stderr,"%ls, not %ls\n",k.text.c_str(),shown);
+        CHECK(k.text==shown);
+    }
+};
 
 int main(int argc,char **argv) {
     CHECK(argc==2);
@@ -532,7 +567,17 @@ int main(int argc,char **argv) {
         e.focus(e.prefs,L"chrome.exe");
         e.prefs.autocomplete=true;
         gives("vao \bf",L"vào");
+        // Where the caret is not known to be in a page, a whole word ends the way back.
+        for (auto exe:{L"chrome.exe",L"msedge.exe",L"winword.exe"}) {
+            e.focus(e.prefs,exe);
+            gives("xin chao\b\b\b\b\bf",L"xinf");
+            gives("xin task \b\b\b\b\b\bf",L"xinf");
+            gives("xin chao\b\b\b\banh \bs",L"xin ánh");
+        }
+        // Firefox offers nothing behind a space.
+        e.focus(e.prefs,L"firefox.exe");
         gives("xin chao\b\b\b\b\bf",L"xìn");
+        e.focus(e.prefs,L"chrome.exe");
         // The first Backspace took the rest of a search. The caret is behind the space.
         for (bool spelling:{true,false}) {
             e.prefs.spelling=spelling;
@@ -552,5 +597,118 @@ int main(int argc,char **argv) {
         e.prefs.resume=false;
         e.focus(e.prefs,L"editor.exe");
         gives("vao \bf",L"vaof");
+    } else if (test=="suggestions") {
+        // While the owner typed, Chrome named ten new entries of a list and the field
+        // again after each, all in the window of the page. Chrome had just come to the front.
+        Browser b(k);
+        const std::string word="quye62n";
+        for (size_t away=0;away<=word.size();++away) for (size_t back=away+1;back<=word.size()+1;++back) {
+            b.fresh(SK_VNI,b.page);
+            for (size_t i=0;i<=word.size();++i) {
+                if (i==away) b.report(b.page);
+                if (i==back) b.report(b.page);
+                if (i<word.size()) k.type(std::string(1,word[i]).c_str());
+            }
+            b.gives(L"quyền");
+            k.type(" vie65t");
+            b.gives(L"quyền việt");
+        }
+        const std::string line="quye62n quye62n quye62n quye62n ";
+        for (size_t first=0;first<8;++first) {
+            b.fresh(SK_VNI,b.page);
+            for (size_t i=0;i<line.size();++i) {
+                if (i>=first && i<first+20) b.report(b.page);
+                k.type(std::string(1,line[i]).c_str());
+            }
+            b.gives(L"quyền quyền quyền quyền ");
+        }
+    } else if (test=="address_bar") {
+        Browser b(k);
+        e.prefs.autocomplete=true;
+        // Erases quyen and, unless a suggestion took the first Backspace, the space.
+        const auto back=[&](uint8_t method,HWND wnd,const wchar_t *suggestion,const char *next,const wchar_t *shown) {
+            b.fresh(method,wnd);
+            k.type("ngo quyen");
+            k.selection=suggestion;
+            k.type("\b\b\b\b\b\b");
+            k.type(next);
+            b.gives(shown);
+        };
+        for (HWND wnd:{b.bar,HWND{}}) { // or not reported at all
+            back(SK_TELEX,wnd,L" pho","si",L"ngo si");
+            back(SK_TELEX,wnd,L" pho","s",L"ngo s");
+            back(SK_TELEX,wnd,L" pho","ro",L"ngo ro");
+            back(SK_TELEX,wnd,L" pho","xa",L"ngo xa");
+            back(SK_TELEX,wnd,L" pho","nay",L"ngo nay");
+            back(SK_VNI,wnd,L" pho","1",L"ngo 1");
+        }
+        back(SK_TELEX,b.page,L"","s",L"ngó");
+        back(SK_TELEX,b.page,L"","n",L"ngon");
+        back(SK_VNI,b.page,L"","1",L"ngó");
+        for (HWND wnd:{b.bar,b.page}) {
+            b.fresh(SK_TELEX,wnd);
+            k.type("vao \bf"); // one deleted space gives the word back everywhere
+            b.gives(L"vào");
+        }
+        // From the page to the address bar and back, as with Ctrl+L and a click.
+        b.fresh(SK_TELEX,b.page);
+        k.type("a");
+        b.report(b.bar);
+        k.type("s");
+        b.gives(L"as");
+        b.report(b.page);
+        k.type("f");
+        b.gives(L"asf");
+    } else if (test=="barriers") {
+        // Nothing else ends a word when focus moves inside one window.
+        Browser b(k);
+        const auto press=[&](std::initializer_list<int> held,UINT vk) {
+            for (int mod:held) {
+                k.keys[mod]=0x80;
+                if (mod==VK_LCONTROL || mod==VK_RCONTROL) k.keys[VK_CONTROL]=0x80;
+                if (mod==VK_LMENU) k.keys[VK_MENU]=0x80;
+                if (mod==VK_LSHIFT) k.keys[VK_SHIFT]=0x80;
+            }
+            for (DWORD flags:{0u,static_cast<unsigned>(LLKHF_UP)}) {
+                const KBDLLHOOKSTRUCT event{vk,MapVirtualKeyW(vk,MAPVK_VK_TO_VSC),flags,0,0};
+                CHECK(!e.dispatch(event,k.keys,GetKeyboardLayout(0),nullptr) && !e.batch.count);
+            }
+            for (auto &state:k.keys) state=0;
+        };
+        std::vector<std::function<void()>> ends;
+        for (auto button:{WM_LBUTTONDOWN,WM_RBUTTONDOWN,WM_MBUTTONDOWN,WM_XBUTTONDOWN})
+            ends.push_back([&,button]{ e.mouse(button); });
+        for (UINT vk:{VK_TAB,VK_RETURN,VK_LEFT,VK_RIGHT,VK_UP,VK_DOWN,VK_HOME,VK_END,VK_PRIOR,VK_NEXT,
+                      VK_DELETE,VK_INSERT,VK_F3,VK_F6,VK_APPS,VK_BROWSER_BACK})
+            ends.push_back([&,vk]{ press({},vk); });
+        ends.push_back([&]{ press({VK_LSHIFT},VK_TAB); });
+        for (UINT vk:std::initializer_list<UINT>{'L','A','V','Z','F','T','K',VK_TAB,VK_RETURN,VK_BACK,VK_END})
+            for (int ctrl:{VK_LCONTROL,VK_RCONTROL}) ends.push_back([&,vk,ctrl]{ press({ctrl},vk); });
+        for (UINT vk:std::initializer_list<UINT>{'D','F',VK_LEFT,VK_RETURN}) ends.push_back([&,vk]{ press({VK_LMENU},vk); });
+        ends.push_back([&]{ press({VK_LWIN},'V'); });
+        ends.push_back([&]{ k.send('A',LLKHF_INJECTED,1); });
+        ends.push_back([&]{ b.report(b.bar); });
+        ends.push_back([&]{ b.report(nullptr); });
+        for (bool escape:{false,true}) for (const char *before:{"vao","vao ","vao \b","xin vao\b\b\b"})
+            for (size_t i=0;i<ends.size();++i) {
+                e.prefs.escape=escape;
+                b.fresh(SK_TELEX,b.page);
+                k.type(before);
+                CHECK(e.hasPending());
+                ends[i]();
+                b.report(b.page);
+                k.text=L"X"; // the next field
+                k.type("f");
+                if (k.text!=L"Xf") std::fprintf(stderr,"barrier %zu after '%s'\n",i,before);
+                b.gives(L"Xf");
+            }
+        // Escape without a word to restore, or with that turned off.
+        e.prefs.escape=false;
+        b.fresh(SK_TELEX,b.page);
+        k.type("vao");
+        press({},VK_ESCAPE);
+        k.text=L"X";
+        k.type("f");
+        b.gives(L"Xf");
     } else CHECK(false);
 }

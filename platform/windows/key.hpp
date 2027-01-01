@@ -87,15 +87,14 @@ class ClosedWords {
     struct Entry { sk_state word; sk_macro macro; unsigned spaces; };
     Entry entries[8];
     unsigned count=0;
-    bool crossed=false; // Backspace has just erased a whole word
 public:
     bool any() const { return count!=0; }
-    void clear() { count=0; crossed=false; }
+    void clear() { count=0; }
     // Before each key. Adopts the last word when the caret is right behind it and
     // the key goes on with it. Where a suggestion can take the first Backspace, the
-    // caret may still be one place further on, so only a mark returns to a word
-    // behind an erased one. A letter starts the next word there.
-    void reopen(uint32_t key, uint8_t rules, bool suggestions, sk_state &state, sk_macro &history) {
+    // caret is not exact: it may be one place further on once a whole word seems
+    // erased, so the words before that one are forgotten.
+    void reopen(uint32_t key, uint8_t rules, bool exact, sk_state &state, sk_macro &history) {
         if (!count || state.length || key==' ') return;
         auto &last=entries[count-1];
         if (last.spaces) {
@@ -106,30 +105,25 @@ public:
         // Replaying its raw keys would, for example, turn task into tá.
         if (key==SK_BACKSPACE && last.word.literal) {
             --last.word.length;
-            if (!last.word.length) { --count; crossed=true; }
+            if (!last.word.length) {
+                if (exact) --count;
+                else clear();
+            }
             return;
         }
-        if (key!=SK_BACKSPACE) {
-            if (!sk_continues(&last.word,key,rules)) return clear();
-            // An appended consonant can also move a tone (hòa + n).
-            if (crossed && suggestions) {
-                sk_transition mark;
-                if (!revisesWord(last.word,key,rules,mark) || mark.next.length!=last.word.length)
-                    return clear();
-            }
-        }
+        if (key!=SK_BACKSPACE && !sk_continues(&last.word,key,rules)) return clear();
         state=last.word;
         history=last.macro;
         --count;
     }
     // After each key that left the text as plan says, with the word it met.
-    void follow(uint32_t key, const sk_state &state, const sk_macro &history, const sk_transition &plan) {
+    void follow(uint32_t key, bool exact, const sk_state &state, const sk_macro &history,
+                const sk_transition &plan) {
         if (key==SK_BACKSPACE) {
-            crossed=crossed || (state.length && !plan.next.length);
+            if (!exact && state.length && !plan.next.length) clear();
             return;
         }
         if (key!=' ') {
-            crossed=false;
             if (!plan.next.length) clear();
             return;
         }

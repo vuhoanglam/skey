@@ -21,6 +21,10 @@ struct HookEngine {
     bool hasPending() const { return word.length || macro.prefix_length || closed.any(); }
     void reset();
     void focus(Preferences next, const std::wstring &exe, bool changedFocus=true);
+    // The window a focus event named, or null when another one came to the front.
+    // True if that is a different one from the last. Items inside one window do not
+    // count: a browser also names the entries of a list while the keys stay put.
+    bool focused(HWND reported);
     void mouse(WPARAM message);
     bool dispatch(const KBDLLHOOKSTRUCT &event, const BYTE *keys, HKL layout, HWND ime,
                   decltype(&ToUnicodeEx) translate=ToUnicodeEx);
@@ -33,6 +37,9 @@ private:
     DWORD held=0;
     bool inlineSuggestions=false;
     bool resumes=false;
+    bool deletes=false; // Backspace always deletes once the text has a space
+    bool page=false; // the field is in the page of a Chromium browser
+    HWND reportedIn=nullptr;
     bool plan(UINT vk, uint32_t scalar, const BYTE *keys, bool releasing=false);
 };
 

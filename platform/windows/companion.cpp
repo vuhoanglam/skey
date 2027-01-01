@@ -685,7 +685,7 @@ struct App {
         SendMessageW(edit,EM_GETSEL,reinterpret_cast<WPARAM>(&start),reinterpret_cast<LPARAM>(&end));
         const auto text=value(edit);
         const auto fresh=!state.length;
-        closed.reopen(key,prefs.flags(),false,state,macro);
+        closed.reopen(key,prefs.flags(),true,state,macro);
         if (fresh && state.length) { active=edit; anchor=start; }
         const unsigned owned=state.length+macro.prefix_length;
         bool match=active==edit && start==end && start==anchor && start>=owned && start<=text.size();
@@ -732,7 +732,7 @@ struct App {
             InvalidateRect(win,&line,FALSE);
         }
         if (!prefs.resume || (state.length && !match)) closed.clear();
-        else closed.follow(key,state,macro,plan);
+        else closed.follow(key,true,state,macro,plan);
         macro=out.macro;
         state=plan.next;
         active=edit;

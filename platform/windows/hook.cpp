@@ -9,16 +9,19 @@ inline constexpr WORD altMaskVk=0xE8;
 // ForegroundApp supplies a lowercase basename. Classify once per focus change.
 // Cells, paths and searches are often completed right after a space. Backspace may
 // then take only the suggestion, so the word before the space has to stay closed.
-enum class Completion { None, Word, Phrase };
+// Word: Firefox completes nothing that has a space in it. Words: the address bar of
+// Chromium does, and nothing is known about Office.
+enum class Completion { None, Word, Words, Phrase };
 Completion completion(const std::wstring &exe) {
     for (const auto *name:{L"excel.exe",L"explorer.exe",L"searchhost.exe",L"searchapp.exe",
             L"shellexperiencehost.exe",L"startmenuexperiencehost.exe"})
         if (exe==name) return Completion::Phrase;
-    for (const auto *name:{L"chrome.exe",L"msedge.exe",L"brave.exe",L"firefox.exe",
-            L"opera.exe",L"vivaldi.exe",L"arc.exe",L"zen.exe",L"coccoc.exe",L"waterfox.exe",
-            L"floorp.exe",L"thorium.exe",L"browser.exe",L"winword.exe",
-            L"powerpnt.exe",L"outlook.exe"})
+    for (const auto *name:{L"firefox.exe",L"zen.exe",L"waterfox.exe",L"floorp.exe"})
         if (exe==name) return Completion::Word;
+    for (const auto *name:{L"chrome.exe",L"msedge.exe",L"brave.exe",L"opera.exe",
+            L"vivaldi.exe",L"arc.exe",L"coccoc.exe",L"thorium.exe",L"browser.exe",
+            L"winword.exe",L"powerpnt.exe",L"outlook.exe"})
+        if (exe==name) return Completion::Words;
     return Completion::None;
 }
 
@@ -77,8 +80,17 @@ void HookEngine::focus(Preferences next, const std::wstring &exe, bool changedFo
     const auto offers=completion(exe);
     inlineSuggestions=offers!=Completion::None;
     resumes=prefs.resume && offers!=Completion::Phrase;
+    deletes=offers==Completion::None || offers==Completion::Word;
     reset();
     if (!changedFocus) { held=down; armed=chord; }
+}
+bool HookEngine::focused(HWND reported) {
+    if (reported && reported==reportedIn) return false;
+    reportedIn=reported;
+    wchar_t kind[32]{};
+    page=GetClassNameW(reported,kind,static_cast<int>(std::size(kind))) &&
+         !wcscmp(kind,L"Chrome_RenderWidgetHostHWND");
+    return true;
 }
 void HookEngine::mouse(WPARAM message) {
     switch (message) {
@@ -89,7 +101,8 @@ void HookEngine::mouse(WPARAM message) {
 
 bool HookEngine::plan(UINT vk, uint32_t scalar, const BYTE *keys, bool releasing) {
     if (!scalar || navigation(vk)) { reset(); return false; }
-    closed.reopen(scalar,prefs.flags(),inlineSuggestions,word,macro);
+    const bool exact=deletes || page;
+    closed.reopen(scalar,prefs.flags(),exact,word,macro);
     sk_host_plan out{};
     previewInput(word,macro,scalar,out,prefs.flags(),prefs.enabled,prefs.tracksMacros());
     const auto &edit=out.word.edit;
@@ -105,7 +118,7 @@ bool HookEngine::plan(UINT vk, uint32_t scalar, const BYTE *keys, bool releasing
     }
     const unsigned erase=body ? macro.prefix_length+word.length : edit.erase_count;
     if (body) closed.clear();
-    else if (resumes) closed.follow(scalar,word,macro,out.word);
+    else if (resumes) closed.follow(scalar,exact,word,macro,out.word);
     word=out.word.next;
     macro=out.macro;
     if (!body && !needs_write(out.word)) return false;
@@ -236,8 +249,19 @@ void invalidate() {
     if (!pending) pending=PostMessageW(window,refreshMessage,0,0)!=FALSE;
 }
 void CALLBACK focusEvent(HWINEVENTHOOK, DWORD event, HWND hwnd, LONG, LONG, DWORD, DWORD) {
-    if (window && (event==EVENT_SYSTEM_FOREGROUND ||
-        (hwnd && GetAncestor(hwnd,GA_ROOT)==GetForegroundWindow()))) invalidate();
+    if (!window) return;
+    if (event==EVENT_SYSTEM_FOREGROUND) {
+        engine.focused(nullptr);
+        invalidate();
+    } else if (hwnd) {
+        const HWND front=GetForegroundWindow();
+        if (GetAncestor(hwnd,GA_ROOT)==front) {
+            if (engine.focused(hwnd)) invalidate();
+        } else if (!IsWindowVisible(hwnd) && GetWindowThreadProcessId(hwnd,nullptr)==GetWindowThreadProcessId(front,nullptr)) {
+            // Chrome coming to the front names its page before showing it there.
+            engine.focused(hwnd);
+        }
+    }
 }
 LRESULT CALLBACK mouse(int code, WPARAM message, LPARAM data) {
     if (code==HC_ACTION) {
@@ -311,6 +335,7 @@ void refresh(const ForegroundApp &target) {
 void stop() {
     if (keyboardHook) UnhookWindowsHookEx(keyboardHook);
     resetComposition();
+    engine.focused(nullptr);
     if (focusHook) UnhookWinEvent(focusHook);
     if (foregroundHook) UnhookWinEvent(foregroundHook);
     if (window) RemovePropW(window,hookProperty);
