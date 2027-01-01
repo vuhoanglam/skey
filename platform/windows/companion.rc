@@ -10,8 +10,8 @@ IDI_TRAY_E ICON "tray-e.ico"
 IDI_TRAY_OFF ICON "tray-off.ico"
 
 1 VERSIONINFO
- FILEVERSION 0,6,3,0
- PRODUCTVERSION 0,6,3,0
+ FILEVERSION 0,6,4,0
+ PRODUCTVERSION 0,6,4,0
  FILEOS 0x00040004
  FILETYPE 1
 BEGIN
@@ -20,9 +20,9 @@ BEGIN
   BLOCK "040904B0"
   BEGIN
    VALUE "FileDescription", "SKey"
-   VALUE "FileVersion", "0.6.3"
+   VALUE "FileVersion", "0.6.4"
    VALUE "ProductName", "SKey"
-   VALUE "ProductVersion", "0.6.3"
+   VALUE "ProductVersion", "0.6.4"
    VALUE "OriginalFilename", "SKey.exe"
   END
  END

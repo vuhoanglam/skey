@@ -165,7 +165,7 @@ enum Package {
 @MainActor
 final class Updater: ObservableObject {
     static let shared = Updater()
-    static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.6.3"
+    static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.6.4"
     @Published private(set) var available: ReleaseInfo?
     @Published private(set) var installing = false
     @Published private(set) var checking = false

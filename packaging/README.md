@@ -1,4 +1,4 @@
-# Cài đặt và nâng cấp SKey 0.6.3
+# Cài đặt và nâng cấp SKey 0.6.4
 
 Các lệnh bên dưới tạo gói thử nghiệm trong `build/packages/`, không chạy trình cài đặt. [CI](../.github/workflows/ci.yml) đính kèm gói thử nghiệm vào lần chạy thành công, không ký phát hành và không công bố GitHub Release.
 
